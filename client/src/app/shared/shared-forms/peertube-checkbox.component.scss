@@ -1,6 +1,6 @@
 @use "_variables" as *;
 @use "_mixins" as *;
-@use "form-mixins" as *;
+@use "_form-mixins" as *;
 
 .root {
   --pt-checkbox-scale: 1;

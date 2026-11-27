@@ -1,104 +1,44 @@
-import { getAPIUrl, getEmbedUrl } from '@app/helpers'
-import { buildPlaylistWatchPath, peertubeTranslate } from '@peertube/peertube-core-utils'
-import {
-  AccountSummary,
-  ConstantLabel,
-  VideoPlaylist as ServerVideoPlaylist,
-  Thumbnail,
-  VideoChannelSummary,
-  VideoPlaylistPrivacyType,
-  VideoPlaylistType,
-  VideoPlaylistType_Type
-} from '@peertube/peertube-models'
-import { findAppropriateThumbnailFileUrl } from '@root-helpers/images'
-import { Actor } from '../shared-main/account/actor.model'
+import { Account } from '@app/shared/shared-main/account/account.model'
+import { VideoChannel } from '@app/shared/shared-main/channel/video-channel.model'
+import { ConstantLabel, VideoPlaylist as VideoPlaylistServer, VideoPlaylistPrivacyConstant, VideoPlaylistType } from '@peertube/peertube-models'
+import { environment } from 'src/environments/environment'
 
-export class VideoPlaylist implements ServerVideoPlaylist {
+export class VideoPlaylist implements VideoPlaylistServer {
   id: number
-  uuid: string
-  shortUUID: string
-
-  isLocal: boolean
-
-  url: string
-
-  displayName: string
-  description: string
-  privacy: ConstantLabel<VideoPlaylistPrivacyType>
-
-  videosLength: number
-
-  type: ConstantLabel<VideoPlaylistType_Type>
-
   createdAt: Date | string
   updatedAt: Date | string
-
-  ownerAccount: AccountSummary
-
-  videoChannelPosition: number
-  videoChannel?: VideoChannelSummary
-
-  thumbnails: Thumbnail[]
-
-  thumbnailPath: never
-  thumbnailUrl: never
-
+  description: string | null
+  displayName: string
+  isLocal: boolean
+  videosLength: number
+  privacy: VideoPlaylistPrivacyConstant
+  thumbnailPath: string
+  type: ConstantLabel<VideoPlaylistType>
+  uuid: string
+  shortUUID: string
+  url: string
   embedPath: string
   embedUrl: string
+  videoChannelPosition?: number
+  ownerAccount?: Account
+  videoChannel?: VideoChannel
 
-  ownerBy: string
-
-  videoChannelBy?: string
-
-  static buildWatchUrl (playlist: Pick<VideoPlaylist, 'uuid' | 'shortUUID'>) {
-    return buildPlaylistWatchPath({ shortUUID: playlist.shortUUID || playlist.uuid })
+  constructor (hash: Partial<VideoPlaylistServer>) {
+    Object.assign(this, hash)
+    this.createdAt = hash.createdAt ? new Date(hash.createdAt) : new Date()
+    this.updatedAt = hash.updatedAt ? new Date(hash.updatedAt) : new Date()
+    this.thumbnailPath = hash.thumbnailPath
+      ? (hash.thumbnailPath.startsWith('http') ? hash.thumbnailPath : environment.apiUrl + hash.thumbnailPath)
+      : '/assets/images/default-thumbnail.svg'
+    if (hash.ownerAccount) this.ownerAccount = new Account(hash.ownerAccount)
+    if (hash.videoChannel) this.videoChannel = new VideoChannel(hash.videoChannel)
   }
 
-  constructor (hash: ServerVideoPlaylist, translations: { [id: string]: string }) {
-    this.id = hash.id
-    this.uuid = hash.uuid
-    this.shortUUID = hash.shortUUID
-
-    this.url = hash.url
-    this.isLocal = hash.isLocal
-
-    this.displayName = hash.displayName
-
-    this.description = hash.description
-    this.privacy = hash.privacy
-
-    this.embedPath = hash.embedPath
-    this.embedUrl = hash.embedUrl || (getEmbedUrl() + hash.embedPath)
-
-    this.videosLength = hash.videosLength
-
-    this.type = hash.type
-
-    this.thumbnails = hash.thumbnails
-
-    this.createdAt = new Date(hash.createdAt)
-    this.updatedAt = new Date(hash.updatedAt)
-
-    this.ownerAccount = hash.ownerAccount
-    this.ownerBy = Actor.CREATE_BY_STRING(hash.ownerAccount.name, hash.ownerAccount.host)
-
-    this.videoChannelPosition = hash.videoChannelPosition
-
-    if (hash.videoChannel) {
-      this.videoChannel = hash.videoChannel
-      this.videoChannelBy = Actor.CREATE_BY_STRING(hash.videoChannel.name, hash.videoChannel.host)
-    }
-
-    this.privacy.label = peertubeTranslate(this.privacy.label, translations)
-
-    if (this.type.id === VideoPlaylistType.WATCH_LATER) {
-      this.displayName = peertubeTranslate(this.displayName, translations)
-    }
+  static buildWatchUrl (playlist: { shortUUID?: string; uuid?: string }): string {
+    return '/w/p/' + (playlist?.shortUUID || playlist?.uuid || '')
   }
 
-  getThumbnailUrl (width: number) {
-    const defaultUrl = getAPIUrl() + '/client/assets/images/default-playlist.jpg'
-
-    return findAppropriateThumbnailFileUrl(this.thumbnails, width, '16:9') || defaultUrl
+  getThumbnailUrl (_size?: number): string {
+    return this.thumbnailPath
   }
 }

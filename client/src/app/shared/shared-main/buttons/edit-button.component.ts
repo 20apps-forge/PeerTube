@@ -1,33 +1,31 @@
-import { ChangeDetectionStrategy, Component, OnChanges, input, model } from '@angular/core'
+import { CommonModule } from '@angular/common'
+import { booleanAttribute, ChangeDetectionStrategy, Component, input } from '@angular/core'
 import { ButtonComponent } from './button.component'
 
 @Component({
   selector: 'my-edit-button',
   template: `
     <my-button
-      icon="edit" [label]="label()" [title]="title()" [responsiveLabel]="responsiveLabel()"
+      [label]="resolvedLabel"
+      [icon]="'edit'"
       [ptRouterLink]="ptRouterLink()"
+      [disabled]="disabled()"
+      [responsiveLabel]="responsiveLabel()"
+      [title]="title()"
     ></my-button>
   `,
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ ButtonComponent ]
+  changeDetection: ChangeDetectionStrategy.Eager,
+  imports: [ CommonModule, ButtonComponent ]
 })
-export class EditButtonComponent implements OnChanges {
-  readonly label = model<string>(undefined)
-  readonly title = model<string>(undefined)
-  readonly ptRouterLink = input<string[] | string>([])
-  readonly responsiveLabel = input(false)
+export class EditButtonComponent {
+  readonly label = input<string>('')
+  readonly ptRouterLink = input<any[] | string>()
+  readonly disabled = input(false, { transform: booleanAttribute })
+  readonly responsiveLabel = input(false, { transform: booleanAttribute })
+  readonly title = input<string>($localize`Edit`)
 
-  ngOnChanges () {
-    // <my-edit-button /> No label
-    const label = this.label()
-    if (label === undefined && !this.title()) {
-      this.title.set($localize`Update`)
-    }
-
-    // <my-edit-button label /> Use default label
-    if (label === '') {
-      this.label.set($localize`Update`)
-    }
+  get resolvedLabel () {
+    const l = this.label()
+    return l === '' ? $localize`Edit` : l
   }
 }

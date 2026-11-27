@@ -94,7 +94,7 @@ function formatChannelsForSelect (channel: UserVideoChannel[], options: {
   return channel.map(c => formatChannelForSelect(c, { editor, collaborate, owner }))
 }
 
-function getAvatarFileUrl (channel: VideoChannelServer) {
+function getAvatarFileUrl (channel: Pick<VideoChannelServer, 'avatars'> | UserVideoChannel) {
   if (!channel.avatars || channel.avatars.length === 0) {
     return VideoChannel.GET_DEFAULT_AVATAR_URL(21)
   }

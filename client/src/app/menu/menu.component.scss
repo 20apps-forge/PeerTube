@@ -57,7 +57,7 @@
   overflow: hidden;
   width: 100%;
   height: 100%;
-  max-height: calc(100% - 75px); // Space for links below the menu
+  max-height: calc(100% - 88px); // Space for links below the menu
 }
 
 .main-menu-scrollbar {
@@ -205,6 +205,12 @@
 
 .powered-by {
   color: pvar(--fg-200);
+  font-size: 13px;
+  line-height: 1.35;
+
+  a {
+    color: pvar(--fg-300);
+  }
 }
 
 .collapsed {

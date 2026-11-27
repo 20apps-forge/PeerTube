@@ -180,7 +180,7 @@
           "builder": "@angular/build:application",
           "options": {
             "i18nMissingTranslation": "ignore",
-            "localize": true,
+            "localize": false,
             "outputPath": {
               "base": "dist"
             },
@@ -249,7 +249,6 @@
               },
               "namedChunks": false,
               "extractLicenses": true,
-              "serviceWorker": "src/ngsw-config.json",
               "budgets": [
                 {
                   "type": "initial",

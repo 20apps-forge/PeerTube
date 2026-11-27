@@ -1,21 +1,17 @@
-import { catchError } from 'rxjs/operators'
 import { HttpClient } from '@angular/common/http'
-import { Injectable, inject } from '@angular/core'
+import { inject, Injectable } from '@angular/core'
 import { RestExtractor } from '@app/core'
+import { environment } from 'src/environments/environment'
 import { BulkRemoveCommentsOfBody } from '@peertube/peertube-models'
-import { environment } from '../../../environments/environment'
+import { catchError } from 'rxjs/operators'
 
-@Injectable()
+@Injectable({ providedIn: 'root' })
 export class BulkService {
   private authHttp = inject(HttpClient)
   private restExtractor = inject(RestExtractor)
 
-  static BASE_BULK_URL = environment.apiUrl + '/api/v1/bulk'
-
   removeCommentsOf (body: BulkRemoveCommentsOfBody) {
-    const url = BulkService.BASE_BULK_URL + '/remove-comments-of'
-
-    return this.authHttp.post(url, body)
+    return this.authHttp.post(`${environment.apiUrl}/api/v1/bulk/remove-comments-of`, body)
       .pipe(catchError(err => this.restExtractor.handleError(err)))
   }
 }

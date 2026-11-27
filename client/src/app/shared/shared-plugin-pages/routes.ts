@@ -4,9 +4,6 @@ import { PluginPagesComponent } from './plugin-pages.component'
 export default [
   {
     path: '**',
-    component: PluginPagesComponent,
-    data: {
-      reloadOnSameNavigation: true
-    }
+    component: PluginPagesComponent
   }
 ] satisfies Routes

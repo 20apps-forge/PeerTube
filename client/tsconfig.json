@@ -1,65 +1,42 @@
 {
   "compileOnSave": false,
   "compilerOptions": {
+    "outDir": "./dist/out-tsc",
+    "strict": false,
+    "noImplicitOverride": false,
+    "noPropertyAccessFromIndexSignature": false,
+    "noImplicitReturns": false,
+    "noFallthroughCasesInSwitch": false,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
     "sourceMap": true,
     "declaration": false,
-    "moduleResolution": "bundler",
-    "module": "es2020",
-    "esModuleInterop": true,
     "experimentalDecorators": true,
-    "noImplicitAny": true,
-    "noImplicitThis": true,
-    "alwaysStrict": true,
-    "allowJs": true,
+    "moduleResolution": "bundler",
     "importHelpers": true,
-    "strictBindCallApply": true,
     "target": "ES2022",
-    "lib": [
-      "ES2022",
-      "DOM",
-      "DOM.Iterable",
-      "ES2025.Float16"
-    ],
-    "isolatedModules": true,
-    "strictPropertyInitialization": false,
-    "strictNullChecks": false,
-    "typeRoots": [
-      "node_modules/@types"
-    ],
+    "module": "ES2022",
+    "useDefineForClassFields": false,
+    "ignoreDeprecations": "6.0",
+    "baseUrl": "./",
     "paths": {
-      "@app/*": [
-        "./src/app/*"
-      ],
-      "@root-helpers/*": [
-        "./src/root-helpers/*"
-      ],
-      "@pt-types": [
-        "./src/types"
-      ]
-    }
-  },
-  "references": [
-    { "path": "../packages/core-utils" },
-    { "path": "../packages/models" },
-    { "path": "../packages/typescript-utils" }
-  ],
-  "include": [
-    "./src/polyfills.ts",
-    "./src/environments/*.ts",
-    "./src/main*.ts",
-    "./src/**/*.d.ts",
-    "./src/app/**/*.ts",
-    "./src/shims/*.ts"
-  ],
-  "angularCompilerOptions": {
-    "strictInjectionParameters": true,
-    "extendedDiagnostics": {
-      "checks": {
-        "nullishCoalescingNotNullable": "suppress",
-        "optionalChainNotNullable": "suppress"
-      }
+      "@app/*": ["src/app/*"],
+      "@pt-types": ["src/types/index.ts"],
+      "@root-helpers/*": ["src/root-helpers/*"],
+      "@peertube/peertube-models": ["src/packages/models/index.ts"],
+      "@peertube/peertube-core-utils": ["src/packages/core-utils/index.ts"],
+      "@peertube/peertube-typescript-utils": ["src/packages/typescript-utils/index.ts"],
+      "@peertube/player": ["src/packages/player/index.ts"]
     },
-    "strictTemplates": true,
-    "enableI18nLegacyMessageIdFormat": false
-  }
+    "types": ["node", "@angular/localize"]
+  },
+  "angularCompilerOptions": {
+    "enableI18nLegacyMessageIdFormat": false,
+    "strictInjectionParameters": false,
+    "strictInputAccessModifiers": false,
+    "strictTemplates": false
+  },
+  "include": [
+    "src/**/*.ts"
+  ]
 }

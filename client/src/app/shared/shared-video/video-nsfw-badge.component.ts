@@ -1,33 +1,17 @@
 import { CommonModule } from '@angular/common'
-import { Component, inject, input, OnInit, ChangeDetectionStrategy } from '@angular/core'
-import { Video } from '@peertube/peertube-models'
-import { VideoService } from '../shared-main/video/video.service'
-import { NgbTooltipModule } from '@ng-bootstrap/ng-bootstrap'
+import { ChangeDetectionStrategy, Component, input } from '@angular/core'
+import { Video } from '@app/shared/shared-main/video/video.model'
 
 @Component({
   selector: 'my-video-nsfw-badge',
-  templateUrl: './video-nsfw-badge.component.html',
-  standalone: true,
+  template: `
+    @if (video()?.nsfw) {
+      <span class="badge bg-warning text-dark" i18n>NSFW</span>
+    }
+  `,
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [
-    CommonModule,
-    NgbTooltipModule
-  ]
+  imports: [ CommonModule ]
 })
-export class VideoNSFWBadgeComponent implements OnInit {
-  private videoService = inject(VideoService)
-
-  readonly video = input.required<Pick<Video, 'nsfw' | 'nsfwFlags'>>()
-  readonly theme = input<'yellow' | 'red'>('yellow')
-
-  tooltip: string
-  badgeClass: string
-
-  ngOnInit () {
-    this.tooltip = this.videoService.buildNSFWTooltip(this.video())
-
-    this.badgeClass = this.theme() === 'yellow'
-      ? 'badge-warning'
-      : 'badge-danger'
-  }
+export class VideoNSFWBadgeComponent {
+  readonly video = input<Video>()
 }

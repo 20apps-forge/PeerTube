@@ -1,110 +1,63 @@
-import { NgClass } from '@angular/common'
-import { Component, OnInit, inject, output, viewChild, ChangeDetectionStrategy } from '@angular/core'
-import { FormsModule, ReactiveFormsModule } from '@angular/forms'
+import { CommonModule } from '@angular/common'
+import { ChangeDetectionStrategy, Component, inject, output, viewChild } from '@angular/core'
+import { FormsModule } from '@angular/forms'
 import { Notifier } from '@app/core'
-import { formatICU } from '@app/helpers'
-import { FormReactive } from '@app/shared/shared-forms/form-reactive'
-import { FormReactiveService } from '@app/shared/shared-forms/form-reactive.service'
 import { Video } from '@app/shared/shared-main/video/video.model'
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap'
-import { VIDEO_BLOCK_REASON_VALIDATOR } from '../form-validators/video-block-validators'
-import { PeertubeCheckboxComponent } from '../shared-forms/peertube-checkbox.component'
-import { GlobalIconComponent } from '../shared-icons/global-icon.component'
 import { VideoBlockService } from './video-block.service'
 
 @Component({
   selector: 'my-video-block',
-  templateUrl: './video-block.component.html',
-  styleUrls: [ './video-block.component.scss' ],
+  template: `
+    <ng-template #modal let-close="close">
+      <div class="modal-header">
+        <h4 class="modal-title" i18n>Block video</h4>
+        <button type="button" class="btn-close" (click)="close()"></button>
+      </div>
+      <div class="modal-body">
+        <label class="form-label" i18n>Reason</label>
+        <textarea class="form-control" [(ngModel)]="reason" rows="3"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="peertube-button grey-button" (click)="close()" i18n>Cancel</button>
+        <button type="button" class="peertube-button primary-button" (click)="confirm()" i18n>Block</button>
+      </div>
+    </ng-template>
+  `,
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [ GlobalIconComponent, FormsModule, ReactiveFormsModule, NgClass, PeertubeCheckboxComponent ]
+  imports: [ CommonModule, FormsModule ]
 })
-export class VideoBlockComponent extends FormReactive implements OnInit {
-  protected formReactiveService = inject(FormReactiveService)
+export class VideoBlockComponent {
   private modalService = inject(NgbModal)
-  private videoBlocklistService = inject(VideoBlockService)
+  private videoBlockService = inject(VideoBlockService)
   private notifier = inject(Notifier)
 
-  readonly modal = viewChild<NgbModal>('modal')
+  readonly videoBlocked = output<void>()
+  readonly modal = viewChild<any>('modal')
 
-  readonly videoBlocked = output()
-  readonly modalClosed = output()
+  videosToBlock: Video[] = []
+  reason = ''
+  private modalRef?: NgbModalRef
 
-  videos: Video[]
-
-  error: string = null
-
-  private openedModal: NgbModalRef
-
-  ngOnInit () {
-    const defaultValues = { unfederate: 'true' }
-
-    this.buildForm({
-      reason: VIDEO_BLOCK_REASON_VALIDATOR,
-      unfederate: null
-    }, defaultValues)
-  }
-
-  isMultiple () {
-    return this.videos.length > 1
-  }
-
-  getSingleVideo () {
-    return this.videos[0]
-  }
-
-  hasLive () {
-    return this.videos.some(v => v.isLive)
-  }
-
-  hasLocal () {
-    return this.videos.some(v => v.isLocal)
+  openModal (videos: Video[]) {
+    this.videosToBlock = videos || []
+    this.reason = ''
+    this.modalRef = this.modalService.open(this.modal(), { centered: true })
   }
 
   show (videos: Video[]) {
-    this.videos = videos
-
-    this.openedModal = this.modalService.open(this.modal(), { centered: true, keyboard: false })
-
-    this.openedModal.hidden.subscribe(() => this.modalClosed.emit())
+    this.openModal(videos)
   }
 
-  hide () {
-    this.openedModal.close()
-    this.openedModal = null
-  }
-
-  block () {
-    const options = this.videos.map(v => ({
-      videoId: v.id,
-      reason: this.form.value['reason'] || undefined,
-      unfederate: v.isLocal
-        ? this.form.value['unfederate']
-        : undefined
-    }))
-
-    this.videoBlocklistService.blockVideos(options)
-      .subscribe({
-        next: () => {
-          const message = formatICU(
-            $localize`{count, plural, =1 {Blocked {videoName}.} other {Blocked {count} videos.}}`,
-            { count: this.videos.length, videoName: this.getSingleVideo().name }
-          )
-
-          this.notifier.success(message)
-          this.hide()
-
-          for (const o of options) {
-            const video = this.videos.find(v => v.id === o.videoId)
-
-            video.blacklisted = true
-            video.blacklistedReason = o.reason
-          }
-
-          this.videoBlocked.emit()
-        },
-
-        error: err => this.notifier.handleError(err)
-      })
+  confirm () {
+    if (this.videosToBlock.length === 0) return
+    this.videoBlockService.blockVideos(this.videosToBlock.map(v => ({ videoId: v.id, reason: this.reason }))).subscribe({
+      next: () => {
+        this.modalRef?.close()
+        this.videoBlocked.emit()
+        this.notifier.success($localize`Video blocked`)
+      },
+      error: err => this.notifier.handleError(err)
+    })
   }
 }

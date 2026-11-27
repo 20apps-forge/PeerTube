@@ -1,43 +1,49 @@
-import { VideoState, VideoStateType } from '@peertube/peertube-models'
+import { Video } from '@app/shared/shared-main/video/video.model'
+import { ConstantLabel, VideoState, VideoStateType } from '@peertube/peertube-models'
 
-export function getAllVideoStates () {
-  return Object.values(VideoState) as VideoStateType[]
+export function isVideoInError (video: Video): boolean {
+  return video?.state?.id === VideoState.TRANSCODING_FAILED || video?.state?.id === VideoState.TO_MOVE_TO_EXTERNAL_STORAGE_FAILED
 }
 
-export function getVideoStateLabel (state: VideoStateType) {
-  const states = {
-    [VideoState.PUBLISHED]: $localize`Published`,
-    [VideoState.TO_TRANSCODE]: $localize`To transcode`,
-    [VideoState.TO_IMPORT]: $localize`To import`,
-    [VideoState.TO_IMPORT_FAILED]: $localize`Import failed`,
-    [VideoState.WAITING_FOR_LIVE]: $localize`Waiting live`,
-    [VideoState.LIVE_ENDED]: $localize`Live ended`,
-    [VideoState.TRANSCODING_FAILED]: $localize`Transcoding failed`,
-    [VideoState.TO_MOVE_TO_EXTERNAL_STORAGE]: $localize`Moving to external storage`,
-    [VideoState.TO_MOVE_TO_EXTERNAL_STORAGE_FAILED]: $localize`Move to external storage failed`,
-    [VideoState.TO_EDIT]: $localize`To edit`,
-    [VideoState.TO_MOVE_TO_FILE_SYSTEM]: $localize`Moving to file system`,
-    [VideoState.TO_MOVE_TO_FILE_SYSTEM_FAILED]: $localize`Moving to file system failed`
-  }
-
-  return states[state] || ''
+export function isVideoEditable (video: Video): boolean {
+  return Boolean(video)
 }
 
-export function getVideoStateBadgeClass (state: VideoStateType) {
-  const states: { [id in VideoStateType]: string } = {
-    [VideoState.PUBLISHED]: 'badge-green',
-    [VideoState.TO_TRANSCODE]: 'badge-brown',
-    [VideoState.TO_IMPORT]: 'badge-brown',
-    [VideoState.TO_IMPORT_FAILED]: 'badge-red',
-    [VideoState.WAITING_FOR_LIVE]: 'badge-blue',
-    [VideoState.LIVE_ENDED]: 'badge-green',
-    [VideoState.TO_MOVE_TO_EXTERNAL_STORAGE]: 'badge-brown',
-    [VideoState.TRANSCODING_FAILED]: 'badge-red',
-    [VideoState.TO_MOVE_TO_EXTERNAL_STORAGE_FAILED]: 'badge-red',
-    [VideoState.TO_EDIT]: 'badge-brown',
-    [VideoState.TO_MOVE_TO_FILE_SYSTEM]: 'badge-brown',
-    [VideoState.TO_MOVE_TO_FILE_SYSTEM_FAILED]: 'badge-brown'
-  }
+export function getAllVideoStates (): ConstantLabel<VideoStateType>[] {
+  return [
+    { id: VideoState.PUBLISHED, label: $localize`Published` },
+    { id: VideoState.TO_TRANSCODE, label: $localize`To transcode` },
+    { id: VideoState.TO_IMPORT, label: $localize`To import` },
+    { id: VideoState.WAITING_FOR_LIVE, label: $localize`Waiting for live` },
+    { id: VideoState.LIVE_ENDED, label: $localize`Live ended` },
+    { id: VideoState.TO_MOVE_TO_EXTERNAL_STORAGE, label: $localize`Moving to external storage` },
+    { id: VideoState.TRANSCODING_FAILED, label: $localize`Transcoding failed` },
+    { id: VideoState.TO_MOVE_TO_EXTERNAL_STORAGE_FAILED, label: $localize`Move failed` },
+    { id: VideoState.TO_EDIT, label: $localize`To edit` },
+    { id: VideoState.TO_IMPORT_FAILED, label: $localize`Import failed` }
+  ]
+}
 
-  return states[state] || ''
+export function getVideoStateBadgeClass (state?: VideoStateType | ConstantLabel<VideoStateType>): string {
+  const id = typeof state === 'object' ? state?.id : state
+  switch (id) {
+    case VideoState.PUBLISHED:
+      return 'badge-success'
+    case VideoState.TRANSCODING_FAILED:
+    case VideoState.TO_MOVE_TO_EXTERNAL_STORAGE_FAILED:
+    case VideoState.TO_IMPORT_FAILED:
+      return 'badge-danger'
+    case VideoState.WAITING_FOR_LIVE:
+    case VideoState.TO_TRANSCODE:
+    case VideoState.TO_IMPORT:
+    case VideoState.TO_EDIT:
+      return 'badge-warning'
+    default:
+      return 'badge-secondary'
+  }
+}
+
+export function getVideoStateLabel (state?: VideoStateType | ConstantLabel<VideoStateType>): string {
+  const id = typeof state === 'object' ? state?.id : state
+  return getAllVideoStates().find(s => s.id === id)?.label || String(id ?? '')
 }

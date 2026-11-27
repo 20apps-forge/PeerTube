@@ -1,13 +1,14 @@
-import { Component, input, ChangeDetectionStrategy } from '@angular/core'
-import { GlobalIconComponent } from '../shared-icons/global-icon.component'
+import { ChangeDetectionStrategy, Component, booleanAttribute, input } from '@angular/core'
 
 @Component({
   selector: 'my-feature-boolean',
-  templateUrl: './feature-boolean.component.html',
-  styleUrls: [ './feature-boolean.component.scss' ],
-  changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [ GlobalIconComponent ]
+  template: `
+    <span class="badge" [class.bg-success]="value()" [class.bg-secondary]="!value()">
+      {{ value() ? 'Enabled' : 'Disabled' }}
+    </span>
+  `,
+  changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class FeatureBooleanComponent {
-  readonly value = input<boolean>(undefined)
+  readonly value = input(false, { transform: booleanAttribute })
 }

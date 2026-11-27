@@ -1,120 +1,37 @@
-import { CommonModule } from '@angular/common'
-import { booleanAttribute, Component, OnChanges, OnDestroy, OnInit, inject, input, ChangeDetectionStrategy } from '@angular/core'
-import { ActivatedRoute, NavigationEnd, Router, RouterModule } from '@angular/router'
-import { GlobalIconComponent, GlobalIconName } from '@app/shared/shared-icons/global-icon.component'
-import { logger } from '@root-helpers/logger'
-import { filter, Subscription } from 'rxjs'
-import { PluginSelectorDirective } from '../plugins/plugin-selector.directive'
-import { ListOverflowComponent } from './list-overflow.component'
-import { NgbModal } from '@ng-bootstrap/ng-bootstrap'
-import { HorizontalMenuService } from './horizontal-menu.service'
+import { ChangeDetectionStrategy, Component, input } from '@angular/core'
+import { RouterLink, RouterLinkActive } from '@angular/router'
 
-export type HorizontalMenuEntry = {
+export interface HorizontalMenuEntry {
   label: string
-  iconName?: GlobalIconName
-
-  routerLink: string
+  routerLink?: string | any[]
   queryParams?: Record<string, any>
-
-  isDisplayed?: () => boolean // Default: () => true
-  pluginSelectorId?: string // Default: () => true
-
-  children?: {
-    label: string
-
-    routerLink: string
-    queryParams?: Record<string, any>
-
-    isDisplayed?: () => boolean // Default: () => true
-  }[]
+  parent?: boolean
+  pluginSelectorId?: string
+  isDisplayed?: () => boolean
+  children?: HorizontalMenuEntry[]
 }
 
 @Component({
   selector: 'my-horizontal-menu',
-  templateUrl: './horizontal-menu.component.html',
-  styleUrls: [ './horizontal-menu.component.scss' ],
-  changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [
-    CommonModule,
-    RouterModule,
-    ListOverflowComponent,
-    GlobalIconComponent,
-    PluginSelectorDirective
-  ]
-})
-export class HorizontalMenuComponent implements OnInit, OnChanges, OnDestroy {
-  private horizontalMenuService = inject(HorizontalMenuService)
-  private router = inject(Router)
-  private route = inject(ActivatedRoute)
-  private modal = inject(NgbModal)
-
-  readonly menuEntries = input<HorizontalMenuEntry[]>([])
-
-  readonly h1 = input<string>(undefined)
-  readonly h1Icon = input<GlobalIconName>(undefined)
-
-  readonly areChildren = input(false, { transform: booleanAttribute })
-  readonly withMarginBottom = input(true, { transform: booleanAttribute })
-
-  activeParent: HorizontalMenuEntry
-  children: HorizontalMenuEntry[] = []
-
-  private routerSub: Subscription
-
-  ngOnInit () {
-    this.routerSub = this.router.events.pipe(
-      filter((event: any) => event instanceof NavigationEnd)
-    ).subscribe(() => this.buildChildren())
-  }
-
-  ngOnChanges () {
-    this.buildChildren()
-  }
-
-  ngOnDestroy () {
-    if (this.routerSub) this.routerSub.unsubscribe()
-  }
-
-  onLinkClick (modal: boolean) {
-    if (modal) {
-      this.modal.dismissAll()
-    }
-  }
-
-  isHidden () {
-    return this.horizontalMenuService.isMenuHidden()
-  }
-
-  private buildChildren () {
-    this.children = []
-    this.activeParent = undefined
-
-    const currentUrl = window.location.pathname
-    const currentComponentPath = this.route.snapshot.pathFromRoot.reduce((a, c) => {
-      if (c.url.length === 0) return a
-
-      return a + '/' + c.url[0].path
-    }, '')
-
-    const entry = this.menuEntries().find(parent => {
-      if (currentUrl.startsWith(parent.routerLink)) return true
-      if (!parent.routerLink.startsWith('/') && `${currentComponentPath}/${parent.routerLink}` === currentUrl) return true
-
-      if (parent.children) return parent.children.some(child => currentUrl.startsWith(child.routerLink))
-
-      return false
-    })
-
-    if (!entry) {
-      const menuEntries = this.menuEntries()
-      if (menuEntries.length !== 0 && currentUrl !== '/') {
-        logger.info(`Unable to find entry for ${currentUrl} or ${currentComponentPath}`, { menuEntries })
+  template: `
+    <nav class="d-flex gap-3 border-bottom pb-2 overflow-auto" [class.mb-3]="withMarginBottom() !== false && withMarginBottom() !== 'false'">
+      @for (entry of menuEntries(); track entry.label) {
+        @if (!entry.isDisplayed || entry.isDisplayed()) {
+          <a
+            [routerLink]="entry.routerLink || '.'"
+            [queryParams]="entry.queryParams"
+            routerLinkActive="active fw-bold text-primary border-bottom border-primary border-2"
+            class="text-decoration-none px-2 py-1 text-nowrap"
+            style="color: var(--fg-300);"
+          >{{ entry.label }}</a>
+        }
       }
-
-      return
-    }
-
-    this.children = entry.children
-    this.activeParent = entry
-  }
+    </nav>
+  `,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [ RouterLink, RouterLinkActive ]
+})
+export class HorizontalMenuComponent {
+  readonly menuEntries = input<HorizontalMenuEntry[]>([])
+  readonly withMarginBottom = input<boolean | string>(true)
 }

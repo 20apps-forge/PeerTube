@@ -1,15 +1,19 @@
-import { AfterViewInit, Directive, ElementRef, inject } from '@angular/core'
+import { AfterViewInit, Directive, ElementRef, inject, input } from '@angular/core'
 
 @Directive({
   selector: '[myAutofocus]',
   standalone: true
 })
 export class AutofocusDirective implements AfterViewInit {
-  private host = inject(ElementRef)
+  private el = inject(ElementRef)
+  readonly myAutofocus = input<boolean | string>(true)
 
   ngAfterViewInit () {
-    const el = this.host.nativeElement as HTMLElement
+    const val = this.myAutofocus()
+    if (val === false || val === 'false') return
 
-    el.focus({ preventScroll: true })
+    setTimeout(() => {
+      this.el.nativeElement?.focus?.()
+    }, 50)
   }
 }

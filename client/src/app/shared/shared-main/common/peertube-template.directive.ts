@@ -1,12 +1,11 @@
 import { Directive, TemplateRef, inject, input } from '@angular/core'
 
 @Directive({
-  // eslint-disable-next-line @angular-eslint/directive-selector
-  selector: '[ptTemplate]',
+  selector: 'ng-template[ptTemplate]',
   standalone: true
 })
-export class PeerTubeTemplateDirective<T extends string> {
-  template = inject<TemplateRef<any>>(TemplateRef)
-
-  readonly name = input<T>(undefined, { alias: 'ptTemplate' })
+export class PeerTubeTemplateDirective {
+  readonly template = inject(TemplateRef)
+  readonly ptTemplate = input<string>('')
+  readonly name = input<string>('')
 }

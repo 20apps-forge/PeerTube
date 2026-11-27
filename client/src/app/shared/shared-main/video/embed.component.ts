@@ -1,51 +1,42 @@
-import { Component, ElementRef, OnChanges, booleanAttribute, inject, input, numberAttribute, ChangeDetectionStrategy } from '@angular/core'
-import { DomSanitizer, SafeHtml } from '@angular/platform-browser'
-import { buildVideoEmbedLink, decorateVideoLink } from '@peertube/peertube-core-utils'
-import { Video } from '@peertube/peertube-models'
-import { buildVideoOrPlaylistEmbed } from '@root-helpers/video'
-import { environment } from '../../../../environments/environment'
-
-export type EmbedVideoInput = Pick<Video, 'name' | 'uuid'> & Partial<Pick<Video, 'aspectRatio'>>
+import { CommonModule } from '@angular/common'
+import { booleanAttribute, ChangeDetectionStrategy, Component, ElementRef, input, viewChild } from '@angular/core'
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser'
+import { Video } from './video.model'
 
 @Component({
   selector: 'my-embed',
-  styleUrls: [ './embed.component.scss' ],
-  templateUrl: './embed.component.html',
+  template: `
+    <div class="embed-responsive ratio ratio-16x9">
+      <iframe
+        #iframe
+        [src]="safeEmbedUrl"
+        allowfullscreen
+        frameborder="0"
+      ></iframe>
+    </div>
+  `,
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: true
+  imports: [ CommonModule ]
 })
-export class EmbedComponent implements OnChanges {
-  private sanitizer = inject(DomSanitizer)
-  private el = inject(ElementRef)
+export class EmbedComponent {
+  readonly video = input<Video>()
+  readonly version = input<number>(0)
+  readonly enableAPI = input(false, { transform: booleanAttribute })
+  readonly mute = input(false, { transform: booleanAttribute })
+  readonly autoplay = input(false, { transform: booleanAttribute })
 
-  readonly video = input.required<EmbedVideoInput>()
-  readonly enableAPI = input<boolean, unknown>(undefined, { transform: booleanAttribute })
-  readonly mute = input<boolean, unknown>(undefined, { transform: booleanAttribute })
-  readonly autoplay = input<boolean, unknown>(undefined, { transform: booleanAttribute })
-  readonly version = input<number, unknown>(undefined, { transform: numberAttribute })
+  readonly iframe = viewChild<ElementRef<HTMLIFrameElement>>('iframe')
 
-  embedHTML: SafeHtml
+  constructor (private sanitizer: DomSanitizer) {}
 
-  ngOnChanges () {
-    const html = buildVideoOrPlaylistEmbed({
-      embedUrl: decorateVideoLink({
-        url: buildVideoEmbedLink(this.video(), environment.originServerUrl),
-
-        title: false,
-        warningTitle: false,
-        api: this.enableAPI(),
-        muted: this.mute(),
-        autoplay: this.autoplay(),
-        version: this.version()
-      }),
-      embedTitle: this.video().name,
-      aspectRatio: this.video().aspectRatio
-    })
-
-    this.embedHTML = this.sanitizer.bypassSecurityTrustHtml(html)
+  get safeEmbedUrl (): SafeResourceUrl {
+    const v = this.video()
+    const path = v?.embedPath || (v?.uuid ? `/videos/embed/${v.uuid}` : 'about:blank')
+    const url = path + (this.enableAPI() ? '?api=1' : '')
+    return this.sanitizer.bypassSecurityTrustResourceUrl(url)
   }
 
-  getIframe () {
-    return (this.el.nativeElement as HTMLElement).querySelector('iframe')
+  getIframe (): HTMLIFrameElement | null {
+    return this.iframe()?.nativeElement || null
   }
 }

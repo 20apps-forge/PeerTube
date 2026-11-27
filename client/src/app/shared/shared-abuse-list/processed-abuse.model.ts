@@ -7,7 +7,7 @@ import { Account } from '../shared-main/account/account.model'
 export type ProcessedAbuse = Omit<AdminAbuse, 'reporterAccount' | 'flaggedAccount'> & {
   moderationCommentHtml?: SafeHtml
   reasonHtml?: SafeHtml
-  updatedAt?: Date
+  updatedAt?: Date | string
 
   // override bare server-side definitions with rich client-side definitions
   reporterAccount?: Account

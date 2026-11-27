@@ -1,33 +1,28 @@
-import { booleanAttribute, Component, input, ChangeDetectionStrategy } from '@angular/core'
-import { Account } from '../shared-main/account/account.model'
+import { CommonModule } from '@angular/common'
+import { booleanAttribute, ChangeDetectionStrategy, Component, input } from '@angular/core'
 
-export type AccountBlockBadgeInput = Partial<
-  Pick<
-    Account,
-    | 'mutedByUser'
-    | 'mutedServerByUser'
-    | 'mutedByInstance'
-    | 'mutedByInstanceSubscription'
-    | 'mutedServerByInstance'
-    | 'mutedServerByInstanceSubscription'
-  >
->
+export interface AccountBlockBadgeInput {
+  blockedByServer?: boolean
+  blockedByUser?: boolean
+  hostBlockedByServer?: boolean
+  hostBlockedByUser?: boolean
+  [key: string]: any
+}
 
 @Component({
   selector: 'my-account-block-badges',
-  styleUrls: [ './account-block-badges.component.scss' ],
-  templateUrl: './account-block-badges.component.html',
+  template: `
+    @if (account()?.blockedByServer || account()?.hostBlockedByServer) {
+      <span class="badge bg-danger me-1" i18n>Blocked by instance</span>
+    }
+    @if (!platformOnly() && (account()?.blockedByUser || account()?.hostBlockedByUser)) {
+      <span class="badge bg-warning text-dark" i18n>Muted</span>
+    }
+  `,
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: []
+  imports: [ CommonModule ]
 })
 export class AccountBlockBadgesComponent {
-  readonly account = input.required<AccountBlockBadgeInput>()
-
+  readonly account = input<any>()
   readonly platformOnly = input(false, { transform: booleanAttribute })
-
-  getSubscriptionTitle (subscriptionName: string | undefined) {
-    if (!subscriptionName) return undefined
-
-    return $localize`Muted by subscription "${subscriptionName}"`
-  }
 }

@@ -1,13 +1,9 @@
 import { Injectable } from '@angular/core'
 
-@Injectable()
+@Injectable({ providedIn: 'root' })
 export class HorizontalMenuService {
-  private menuHidden = false
-
-  isMenuHidden () {
-    return this.menuHidden
-  }
-
+  menuHidden = false
+  buildEntries () { return [] }
   setMenuHidden (hidden: boolean) {
     this.menuHidden = hidden
   }

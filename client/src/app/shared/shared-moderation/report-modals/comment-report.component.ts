@@ -1,103 +1,56 @@
-import { NgClass } from '@angular/common'
-import { Component, OnInit, inject, input, viewChild, ChangeDetectionStrategy } from '@angular/core'
-import { FormsModule, ReactiveFormsModule } from '@angular/forms'
+import { CommonModule } from '@angular/common'
+import { ChangeDetectionStrategy, Component, inject, input, viewChild } from '@angular/core'
+import { FormsModule } from '@angular/forms'
 import { Notifier } from '@app/core'
-import { ABUSE_REASON_VALIDATOR } from '@app/shared/form-validators/abuse-validators'
-import { FormReactive } from '@app/shared/shared-forms/form-reactive'
-import { FormReactiveService } from '@app/shared/shared-forms/form-reactive.service'
 import { VideoComment } from '@app/shared/shared-video-comment/video-comment.model'
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap'
-import { abusePredefinedReasonsMap } from '@peertube/peertube-core-utils'
-import { AbusePredefinedReasonsString } from '@peertube/peertube-models'
-import { mapValues, pickBy } from 'lodash-es'
-import { PeertubeCheckboxComponent } from '../../shared-forms/peertube-checkbox.component'
-import { GlobalIconComponent } from '../../shared-icons/global-icon.component'
-import { PeerTubeTemplateDirective } from '../../shared-main/common/peertube-template.directive'
 import { AbuseService } from '../abuse.service'
 
 @Component({
   selector: 'my-comment-report',
-  templateUrl: './report.component.html',
-  styleUrls: [ './report.component.scss' ],
+  template: `
+    <ng-template #modal let-close="close">
+      <div class="modal-header">
+        <h4 class="modal-title" i18n>Report comment</h4>
+        <button type="button" class="btn-close" (click)="close()"></button>
+      </div>
+      <div class="modal-body">
+        <textarea class="form-control" [(ngModel)]="reason" rows="3" placeholder="Reason"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="peertube-button grey-button" (click)="close()" i18n>Cancel</button>
+        <button type="button" class="peertube-button primary-button" (click)="submit()" i18n>Report</button>
+      </div>
+    </ng-template>
+  `,
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [
-    GlobalIconComponent,
-    FormsModule,
-    ReactiveFormsModule,
-    PeertubeCheckboxComponent,
-    PeerTubeTemplateDirective,
-    NgClass
-  ]
+  imports: [ CommonModule, FormsModule ]
 })
-export class CommentReportComponent extends FormReactive implements OnInit {
-  protected formReactiveService = inject(FormReactiveService)
+export class CommentReportComponent {
   private modalService = inject(NgbModal)
   private abuseService = inject(AbuseService)
   private notifier = inject(Notifier)
 
-  readonly comment = input<VideoComment>(null)
+  readonly comment = input<VideoComment>()
+  readonly modal = viewChild<any>('modal')
 
-  readonly modal = viewChild<NgbModal>('modal')
-
-  modalTitle: string
-  error: string = null
-  predefinedReasons: { id: AbusePredefinedReasonsString, label: string, description?: string, help?: string }[] = []
-
-  private openedModal: NgbModalRef
-
-  get currentHost () {
-    return window.location.host
-  }
-
-  get originHost () {
-    if (this.isRemote()) {
-      return this.comment().account.host
-    }
-
-    return ''
-  }
-
-  ngOnInit () {
-    this.modalTitle = $localize`Report comment`
-
-    this.buildForm({
-      reason: ABUSE_REASON_VALIDATOR,
-      predefinedReasons: mapValues(abusePredefinedReasonsMap, _ => null as any)
-    })
-
-    this.predefinedReasons = this.abuseService.getPredefinedReasons('comment')
-  }
+  reason = ''
+  private modalRef?: NgbModalRef
 
   show () {
-    this.openedModal = this.modalService.open(this.modal(), { centered: true, keyboard: false, size: 'lg' })
+    this.reason = ''
+    this.modalRef = this.modalService.open(this.modal(), { centered: true })
   }
 
-  hide () {
-    this.openedModal.close()
-    this.openedModal = null
-  }
-
-  report () {
-    const reason = this.form.get('reason').value
-    const predefinedReasons = Object.keys(pickBy(this.form.get('predefinedReasons').value)) as AbusePredefinedReasonsString[]
-
-    this.abuseService.reportVideo({
-      reason,
-      predefinedReasons,
-      comment: {
-        id: this.comment().id
-      }
-    }).subscribe({
+  submit () {
+    const c = this.comment()
+    if (!c) return
+    this.abuseService.reportComment({ comment: { id: c.id }, reason: this.reason || 'Report' }).subscribe({
       next: () => {
-        this.notifier.success($localize`Comment reported.`)
-        this.hide()
+        this.modalRef?.close()
+        this.notifier.success($localize`Abuse reported!`)
       },
-
       error: err => this.notifier.handleError(err)
     })
-  }
-
-  isRemote () {
-    return !this.comment().isLocal
   }
 }

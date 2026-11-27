@@ -1,95 +1,51 @@
-import { Account } from '@app/shared/shared-main/account/account.model'
-import { VideoChannel } from '@app/shared/shared-main/channel/video-channel.model'
-import {
-  ConstantLabel,
-  VideoCommentPolicyType,
-  VideoDetails as VideoDetailsServerModel,
-  VideoEmbedPrivacyPolicy,
-  VideoEmbedPrivacyPolicyType,
-  VideoFile,
-  VideoStateType,
-  VideoStreamingPlaylist,
-  VideoStreamingPlaylistType
-} from '@peertube/peertube-models'
+import { ConstantLabel, VideoCommentPolicyType, VideoDetails as VideoDetailsServerModel, VideoFile, VideoPassword } from '@peertube/peertube-models'
 import { Video } from './video.model'
-import { sortBy } from '@peertube/peertube-core-utils'
 
 export class VideoDetails extends Video implements VideoDetailsServerModel {
-  declare channel: VideoChannel
-  declare account: Account
+  override description: string = ''
+  override support: string = ''
+  override tags: string[] = []
+  override files: VideoFile[] = []
+  override streamingPlaylists: any[] = []
+  commentsCount?: number
+  override commentsEnabled: boolean = true
+  override commentsPolicy: ConstantLabel<VideoCommentPolicyType>
+  override downloadEnabled: boolean = true
+  videoPasswords?: VideoPassword[]
+  hasVideoFile?: boolean
+  hasHLSPlaylist?: boolean
+  hasWebVideoFiles?: boolean
+  pluginData?: Record<string, any>
 
-  support: string
-  downloadEnabled: boolean
-
-  commentsPolicy: ConstantLabel<VideoCommentPolicyType>
-
-  likesPercent: number
-  dislikesPercent: number
-
-  trackerUrls: string[]
-
-  inputFileUpdatedAt: Date | string
-
-  embedPrivacyPolicy: ConstantLabel<VideoEmbedPrivacyPolicyType>
-
-  // These fields are not optional
-  declare files: VideoFile[]
-  declare streamingPlaylists: VideoStreamingPlaylist[]
-  declare waitTranscoding: boolean
-  declare state: ConstantLabel<VideoStateType>
-  declare tags: string[]
-
-  constructor (hash: VideoDetailsServerModel, translations = {}) {
-    super(hash, translations)
-
-    this.channel = new VideoChannel(hash.channel)
-    this.account = new Account(hash.account)
-    this.tags = hash.tags
-    this.support = hash.support
-    this.commentsPolicy = hash.commentsPolicy
-    this.downloadEnabled = hash.downloadEnabled
-
-    this.inputFileUpdatedAt = hash.inputFileUpdatedAt
-
-    this.trackerUrls = hash.trackerUrls
-
-    this.embedPrivacyPolicy = hash.embedPrivacyPolicy
-
-    this.buildLikeAndDislikePercents()
+  constructor (hash: Partial<VideoDetailsServerModel> = {}) {
+    super(hash)
+    this.description = hash.description || ''
+    this.support = hash.support || ''
+    this.tags = hash.tags || []
+    this.files = hash.files || []
+    this.streamingPlaylists = hash.streamingPlaylists || []
+    this.hasVideoFile = this.files.length > 0 || this.streamingPlaylists.length > 0
+    this.hasWebVideoFiles = this.files.length > 0
+    this.hasHLSPlaylist = this.streamingPlaylists.length > 0
   }
 
-  buildLikeAndDislikePercents () {
-    this.likesPercent = (this.likes / (this.likes + this.dislikes)) * 100
-    this.dislikesPercent = (this.dislikes / (this.likes + this.dislikes)) * 100
+  getFiles () {
+    return this.files || []
+  }
+
+  getHLSFiles () {
+    return this.streamingPlaylists?.[0]?.files || []
+  }
+
+  getAllFiles () {
+    return [ ...this.getFiles(), ...this.getHLSFiles() ]
+  }
+
+  hasHlsPlaylist (): boolean {
+    return (this.streamingPlaylists?.length || 0) > 0
   }
 
   getHlsPlaylist () {
-    return this.streamingPlaylists.find(p => p.type === VideoStreamingPlaylistType.HLS)
-  }
-
-  hasHlsPlaylist () {
-    return !!this.getHlsPlaylist()
-  }
-
-  hasEmbedRestrictions () {
-    return this.embedPrivacyPolicy.id !== VideoEmbedPrivacyPolicy.ALL_ALLOWED
-  }
-
-  hasEmbedDisabled () {
-    return this.embedPrivacyPolicy.id === VideoEmbedPrivacyPolicy.DISABLED
-  }
-
-  // Try to find the best video file to download
-  // It builds an array and prioritizes web videos that play on more third-party players.
-  getFilesForDownload () {
-    const store = this.files
-
-    for (const file of (this.getHlsPlaylist()?.files || [])) {
-      if (!store.some(f => f.resolution.id === file.resolution.id && f.fps === file.fps)) {
-        store.push(file)
-      }
-    }
-
-    return sortBy(store, 'resolution', 'id').reverse()
+    return this.streamingPlaylists?.[0]
   }
 }

@@ -13,6 +13,8 @@
     "url": "git+https://github.com/Chocobozzz/PeerTube.git"
   },
   "scripts": {
+    "build": "ng build --configuration=production",
+    "dev": "ng serve --host 0.0.0.0 --port 3000",
     "lint": "npm run lint-ts && npm run lint-scss",
     "lint-ts": "eslint",
     "lint-scss": "stylelint 'src/**/*.scss'",
@@ -28,10 +30,6 @@
     "dgram": false,
     "util": false
   },
-  "workspaces": [
-    "../packages/*",
-    "./src/standalone/player"
-  ],
   "typings": "*.d.ts",
   "devDependencies": {
     "@angular/build": "^22.1.3",
@@ -50,9 +48,6 @@
     "@ngx-loading-bar/core": "^7.0.1",
     "@ngx-loading-bar/http-client": "^7.0.1",
     "@ngx-loading-bar/router": "^7.0.1",
-    "@peertube/maildev": "^1.2.0",
-    "@peertube/player": "workspace:*",
-    "@peertube/xliffmerge": "^2.0.4",
     "@plussub/srt-vtt-parser": "^2.0.5",
     "@popperjs/core": "^2.11.8",
     "@primeuix/themes": "^2.0.3",

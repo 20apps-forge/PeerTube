@@ -1,33 +1,19 @@
 import { HttpClient } from '@angular/common/http'
-import { Injectable, inject } from '@angular/core'
-import { RestExtractor } from '@app/core'
-import { CustomPage } from '@peertube/peertube-models'
-import { Observable, of } from 'rxjs'
+import { inject, Injectable } from '@angular/core'
+import { of } from 'rxjs'
 import { catchError } from 'rxjs/operators'
 import { environment } from '../../../../environments/environment'
 
-@Injectable()
+@Injectable({ providedIn: 'root' })
 export class CustomPageService {
-  private authHttp = inject(HttpClient)
-  private restExtractor = inject(RestExtractor)
+  private http = inject(HttpClient)
 
-  static BASE_INSTANCE_HOMEPAGE_URL = environment.apiUrl + '/api/v1/custom-pages/homepage/instance'
-
-  getInstanceHomepage (): Observable<CustomPage> {
-    return this.authHttp.get<CustomPage>(CustomPageService.BASE_INSTANCE_HOMEPAGE_URL)
-      .pipe(
-        catchError(err => {
-          if (err.status === 404) {
-            return of({ content: '' })
-          }
-
-          return this.restExtractor.handleError(err)
-        })
-      )
+  getInstanceHomepage () {
+    return this.http.get<{ content: string }>(environment.apiUrl + '/api/v1/custom-pages/homepage/instance')
+      .pipe(catchError(() => of({ content: '' })))
   }
 
   updateInstanceHomepage (content: string) {
-    return this.authHttp.put(CustomPageService.BASE_INSTANCE_HOMEPAGE_URL, { content })
-      .pipe(catchError(err => this.restExtractor.handleError(err)))
+    return this.http.put(environment.apiUrl + '/api/v1/custom-pages/homepage/instance', { content })
   }
 }

@@ -1,148 +1,97 @@
 import { CommonModule } from '@angular/common'
-import { booleanAttribute, Component, inject, input, OnInit, output, ChangeDetectionStrategy } from '@angular/core'
+import { booleanAttribute, ChangeDetectionStrategy, Component, inject, input, OnDestroy, OnInit, output } from '@angular/core'
 import { RouterLink } from '@angular/router'
-import { ComponentPagination, hasMoreItems, Notifier } from '@app/core'
-import { Subject } from 'rxjs'
-import { InfiniteScrollerDirective } from '../shared-main/common/infinite-scroller.directive'
-import { DateGroupLabelComponent, GroupDate, GroupDateLabels } from '../shared-main/date/date-group-label.component'
-import { UserNotification } from '../shared-main/users/user-notification.model'
-import { UserNotificationService } from '../shared-main/users/user-notification.service'
-import { UserNotificationContentComponent } from './user-notification-content.component'
+import { ComponentPagination } from '@app/core'
+import { UserNotificationService } from '@app/shared/shared-main/users/user-notification.service'
+import { FromNowPipe } from '@app/shared/shared-main/date/from-now.pipe'
+import { UserNotification } from '@peertube/peertube-models'
+import { Observable, Subscription } from 'rxjs'
 
 @Component({
   selector: 'my-user-notifications',
-  templateUrl: 'user-notifications.component.html',
-  styleUrls: [ 'user-notifications.component.scss' ],
+  template: `
+    <div class="list-group list-group-flush">
+      @if (notifications.length === 0) {
+        <div class="p-3 text-muted small" i18n>No notifications yet.</div>
+      }
+      @for (notification of notifications; track notification.id) {
+        <div class="list-group-item d-flex justify-content-between align-items-start" [class.fw-semibold]="!notification.read">
+          <div>
+            <div>{{ getLabel(notification) }}</div>
+            <div class="text-muted small">{{ notification.createdAt | myFromNow }}</div>
+          </div>
+          @if (!notification.read) {
+            <button type="button" class="btn btn-sm btn-link" (click)="markAsRead(notification)" i18n>Mark as read</button>
+          }
+        </div>
+      }
+    </div>
+  `,
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [
-    CommonModule,
-    RouterLink,
-    InfiniteScrollerDirective,
-    UserNotificationContentComponent,
-    DateGroupLabelComponent
-  ]
+  imports: [ CommonModule, RouterLink, FromNowPipe ]
 })
-export class UserNotificationsComponent implements OnInit {
+export class UserNotificationsComponent implements OnInit, OnDestroy {
   private userNotificationService = inject(UserNotificationService)
-  private notifier = inject(Notifier)
 
-  readonly inPopup = input.required({ transform: booleanAttribute })
-  readonly ignoreLoadingBar = input(false)
-  readonly infiniteScroll = input(true)
-  readonly itemsPerPage = input(20)
-  readonly markAllAsReadSubject = input<Subject<boolean>>(undefined)
-  readonly userNotificationReload = input<Subject<boolean>>(undefined)
+  readonly inPopup = input(false, { transform: booleanAttribute })
+  readonly ignoreLoadingBar = input(false, { transform: booleanAttribute })
+  readonly infiniteScroll = input(true, { transform: booleanAttribute })
+  readonly itemsPerPage = input<number>(20)
+  readonly markAllAsReadSubject = input<Observable<boolean>>()
+  readonly userNotificationReload = input<Observable<boolean>>()
 
-  readonly notificationsLoaded = output()
-
-  groupByDateStore = new Set<number>()
-  groupedDateLabels: GroupDateLabels = {
-    [GroupDate.TODAY]: $localize`Today`,
-    [GroupDate.YESTERDAY]: $localize`Yesterday`,
-    [GroupDate.THIS_WEEK]: $localize`This week`,
-    [GroupDate.THIS_MONTH]: $localize`This month`,
-    [GroupDate.LAST_MONTH]: $localize`Last month`,
-    [GroupDate.OLDER]: $localize`Older`
-  }
+  readonly notificationsLoaded = output<UserNotification[]>()
 
   notifications: UserNotification[] = []
-  sortField = 'createdAt'
-
-  componentPagination: ComponentPagination
-
-  onDataSubject = new Subject<any[]>()
+  private subs: Subscription[] = []
 
   ngOnInit () {
-    this.componentPagination = {
-      currentPage: 1,
-      itemsPerPage: this.itemsPerPage(),
-      totalItems: null
-    }
-
     this.loadNotifications()
 
-    const markAllAsReadSubject = this.markAllAsReadSubject()
-    if (markAllAsReadSubject) {
-      markAllAsReadSubject.subscribe(() => this.markAllAsRead())
+    const markAll = this.markAllAsReadSubject()
+    if (markAll) {
+      this.subs.push(markAll.subscribe(() => {
+        this.userNotificationService.markAllAsRead().subscribe(() => {
+          this.notifications = this.notifications.map(n => ({ ...n, read: true }))
+        })
+      }))
     }
 
-    const userNotificationReload = this.userNotificationReload()
-    if (userNotificationReload) {
-      userNotificationReload.subscribe(() => this.loadNotifications(true))
+    const reload = this.userNotificationReload()
+    if (reload) {
+      this.subs.push(reload.subscribe(() => this.loadNotifications()))
     }
   }
 
-  loadNotifications (reset?: boolean) {
-    if (reset) this.componentPagination.currentPage = 1
-
-    const options = {
-      pagination: this.componentPagination,
-      ignoreLoadingBar: this.ignoreLoadingBar(),
-      sort: {
-        field: this.sortField,
-        // if we order by creation date, we want DESC. all other fields are ASC (like unread).
-        order: this.sortField === 'createdAt' ? -1 : 1
-      }
-    }
-
-    this.userNotificationService.listMyNotifications(options)
-      .subscribe({
-        next: result => {
-          this.notifications = reset ? result.data : this.notifications.concat(result.data)
-          this.componentPagination.totalItems = result.total
-
-          this.notificationsLoaded.emit()
-
-          this.onDataSubject.next(result.data)
-        },
-
-        error: err => this.notifier.handleError(err)
-      })
+  ngOnDestroy () {
+    this.subs.forEach(s => s.unsubscribe())
   }
 
-  onNearOfBottom () {
-    if (this.infiniteScroll() === false) return
-
-    this.componentPagination.currentPage++
-
-    if (hasMoreItems(this.componentPagination)) {
-      this.loadNotifications()
-    }
+  loadNotifications () {
+    const pagination: ComponentPagination = { currentPage: 1, itemsPerPage: this.itemsPerPage() }
+    this.userNotificationService.listNotifications({ pagination }).subscribe(res => {
+      this.notifications = res.data || []
+      this.notificationsLoaded.emit(this.notifications)
+    })
   }
 
   markAsRead (notification: UserNotification) {
-    if (notification.payload.read) return
-
-    this.userNotificationService.markAsRead(notification)
-      .subscribe({
-        next: () => {
-          notification.payload.read = true
-        },
-
-        error: err => this.notifier.handleError(err)
-      })
+    this.userNotificationService.markAsRead([ notification.id ]).subscribe(() => {
+      notification.read = true
+    })
   }
 
   markAllAsRead () {
-    this.userNotificationService.markAllAsRead()
-      .subscribe({
-        next: () => {
-          for (const notification of this.notifications) {
-            notification.payload.read = true
-          }
-        },
-
-        error: err => this.notifier.handleError(err)
-      })
+    this.userNotificationService.markAllAsRead().subscribe(() => {
+      this.notifications = this.notifications.map(n => ({ ...n, read: true }))
+    })
   }
 
-  changeSortColumn (column: string) {
-    this.componentPagination = {
-      currentPage: 1,
-      itemsPerPage: this.itemsPerPage(),
-      totalItems: null
-    }
-    this.sortField = column
-    this.loadNotifications(true)
+  changeSortColumn (_sort?: string) {
+    this.loadNotifications()
+  }
+
+  getLabel (notification: UserNotification): string {
+    return notification.video?.name || notification.comment?.video?.name || $localize`New notification`
   }
 }

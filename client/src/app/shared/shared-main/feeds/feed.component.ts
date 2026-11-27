@@ -1,25 +1,19 @@
-import { Component, input, viewChild, ChangeDetectionStrategy } from '@angular/core'
-import { NgbPopover } from '@ng-bootstrap/ng-bootstrap'
+import { ChangeDetectionStrategy, Component, input } from '@angular/core'
 import { GlobalIconComponent } from '../../shared-icons/global-icon.component'
 import { Syndication } from './syndication.model'
 
 @Component({
   selector: 'my-feed',
-  styleUrls: [ './feed.component.scss' ],
-  templateUrl: './feed.component.html',
-  changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [ NgbPopover, GlobalIconComponent ]
+  template: `
+    @if (syndicationItems()?.length) {
+      <a [href]="syndicationItems()[0].url" target="_blank" class="btn btn-sm tertiary-button" title="Subscribe via RSS">
+        <my-global-icon iconName="syndication" style="width: 18px; height: 18px;"></my-global-icon>
+      </a>
+    }
+  `,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [ GlobalIconComponent ]
 })
 export class FeedComponent {
-  readonly popover = viewChild<NgbPopover>('popover')
-
-  readonly syndicationItems = input<Syndication[]>(undefined)
-
-  getTitle () {
-    if (this.popover()?.isOpen()) {
-      return $localize`Close syndication dropdown`
-    }
-
-    return $localize`Open syndication dropdown`
-  }
+  readonly syndicationItems = input<Syndication[]>([])
 }

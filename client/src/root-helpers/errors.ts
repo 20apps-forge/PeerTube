@@ -1,36 +1,37 @@
-export class PeerTubeReconnectError extends Error {
-  alreadyNotified: boolean
-
-  constructor (message: string, alreadyNotified: boolean) {
-    super(message)
-
-    this.name = 'PeerTubeReconnectError'
-    this.alreadyNotified = alreadyNotified
-
-    Object.setPrototypeOf(this, PeerTubeReconnectError.prototype)
-  }
+export interface PeerTubeHTTPErrorOptions {
+  status?: number
+  body?: any
+  headers?: any
+  url?: string
 }
 
 export class PeerTubeHTTPError extends Error {
-  status: number
-  body: any
-  headers: any
-  url: string
+  status?: number
+  body?: any
+  headers?: any
+  url?: string
 
-  constructor (message: string, meta: {
-    status: number
-    body: any
-    headers: any
-    url: string
-  }) {
+  constructor (message: string, statusOrOptions?: number | PeerTubeHTTPErrorOptions, body?: any) {
     super(message)
+    if (typeof statusOrOptions === 'object' && statusOrOptions !== null) {
+      this.status = statusOrOptions.status
+      this.body = statusOrOptions.body
+      this.headers = statusOrOptions.headers
+      this.url = statusOrOptions.url
+    } else if (typeof statusOrOptions === 'number') {
+      this.status = statusOrOptions
+      this.body = body
+    } else {
+      this.body = body
+    }
+  }
+}
 
-    this.name = 'HTTPError'
-    this.status = meta.status
-    this.body = meta.body
-    this.headers = meta.headers
-    this.url = meta.url
+export class PeerTubeReconnectError extends Error {
+  alreadyNotified: boolean
 
-    Object.setPrototypeOf(this, PeerTubeHTTPError.prototype)
+  constructor (message = 'Session expired, please log in again', alreadyNotified = false) {
+    super(message)
+    this.alreadyNotified = alreadyNotified
   }
 }

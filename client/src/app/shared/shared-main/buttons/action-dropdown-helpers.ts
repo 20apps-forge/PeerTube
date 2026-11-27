@@ -1,83 +1,72 @@
-import { DropdownAction } from './action-dropdown.component'
+import type { DropdownAction } from './action-dropdown.component'
+export type { DropdownAction } from './action-dropdown.component'
 
-export type DropdownActionForBuilder<T, D = never> =
-  & Omit<DropdownAction<T, D>, 'linkBuilder' | 'queryParamsBuilder' | 'handler' | 'label'>
-  & {
-    handler?: (a: T[]) => any
+export interface DropdownActionChild {
+  label: string
+  handler?: (entry: any) => void
+}
+
+export interface DropdownActionForBuilder<T = any> {
+  label: string | ((entries?: T[]) => string)
+  description?: string | ((entries?: T[]) => string)
+  title?: string
+  iconName?: DropdownAction<T>['iconName']
+  handler?: (entries: T[]) => void
+  linkBuilder?: (entry?: T) => any
+  isHeader?: boolean
+  isDisplayed?: (entry: T) => boolean
+  isDisabled?: (entry: T) => boolean
+  enableBulk?: boolean
+  class?: string[]
+}
+
+export function buildDropdownSimpleAndBulkActions<T = any> (
+  groups: DropdownActionForBuilder<T>[][]
+): {
+  simpleActions: DropdownAction<T>[][]
+  bulkActions: DropdownAction<T[]>[][]
+} {
+  const resolveText = (val: string | ((entries?: T[]) => string) | undefined, entries: T[]): string | undefined => {
+    if (typeof val === 'function') return val(entries)
+    return val
   }
-  & (
-    | {
-      enableBulk: true
-      // Force label to be a function to avoid mistakes where the developer forgets to use the entry parameter
-      // which is often needed to build the label for bulk actions
-      label: (a: T[]) => string
 
-      linkBuilder?: never
-      queryParamsBuilder?: never
-    }
-    | {
-      enableBulk: false
-      label: string | ((a: T[]) => string)
-
-      linkBuilder?: DropdownAction<T, D>['linkBuilder']
-      queryParamsBuilder?: DropdownAction<T, D>['queryParamsBuilder']
-    }
+  const simpleActions: DropdownAction<T>[][] = groups.map(group =>
+    group.map(a => ({
+      label: resolveText(a.label, []) || '',
+      description: resolveText(a.description, []),
+      title: a.title,
+      iconName: a.iconName,
+      isHeader: a.isHeader,
+      linkBuilder: a.linkBuilder,
+      handler: (entry: T) => a.handler?.([ entry ]),
+      isDisplayed: a.isDisplayed,
+      isDisabled: a.isDisabled,
+      class: a.class
+    }))
   )
 
-export function buildDropdownSimpleAndBulkActions<T, D = never> (actions: DropdownActionForBuilder<T, D>[]): {
-  simpleActions: DropdownAction<T, D>[]
-  bulkActions: DropdownAction<T[], D>[]
-}
-
-export function buildDropdownSimpleAndBulkActions<T, D = never> (actions: DropdownActionForBuilder<T, D>[][]): {
-  simpleActions: DropdownAction<T, D>[][]
-  bulkActions: DropdownAction<T[], D>[][]
-}
-
-export function buildDropdownSimpleAndBulkActions<T, D = never> (
-  actions: DropdownActionForBuilder<T, D>[] | DropdownActionForBuilder<T, D>[][]
-) {
-  if (actions.length !== 0 && Array.isArray(actions[0])) {
-    const simpleActions: DropdownAction<T, D>[][] = []
-    const bulkActions: DropdownAction<T[], D>[][] = []
-
-    for (const group of actions as DropdownActionForBuilder<T, D>[][]) {
-      const result = buildDropdownSimpleAndBulkActions(group)
-      simpleActions.push(result.simpleActions)
-      bulkActions.push(result.bulkActions)
-    }
-
-    return { simpleActions, bulkActions }
-  }
-
-  const simpleActions: DropdownAction<T, D>[] = []
-  const bulkActions: DropdownAction<T[], D>[] = []
-
-  for (const action of actions as DropdownActionForBuilder<T, D>[]) {
-    simpleActions.push({
-      ...action,
-
-      label: typeof action.label === 'string'
-        ? action.label
-        : (entry: T) => (action.label as ((a: T[]) => string))([ entry ]),
-
-      handler: (a: T) => {
-        if (action.handler) action.handler([ a ])
-      }
-    })
-
-    if (action.enableBulk) {
-      bulkActions.push({
-        ...action,
-
-        isDisplayed: (entries: T[]) => {
-          if (!action.isDisplayed) return true
-
-          return entries.every(entry => action.isDisplayed(entry))
-        }
-      })
-    }
-  }
+  const bulkActions: DropdownAction<T[]>[][] = groups
+    .map(group =>
+      group
+        .filter(a => a.enableBulk !== false)
+        .map(a => ({
+          label: resolveText(a.label, []) || '',
+          description: resolveText(a.description, []),
+          title: a.title,
+          iconName: a.iconName,
+          isHeader: a.isHeader,
+          handler: (entries: T[]) => a.handler?.(entries),
+          isDisplayed: a.isDisplayed
+            ? (entries: T[]) => entries.every(e => a.isDisplayed!(e))
+            : undefined,
+          isDisabled: a.isDisabled
+            ? (entries: T[]) => entries.some(e => a.isDisabled!(e))
+            : undefined,
+          class: a.class
+        }))
+    )
+    .filter(group => group.length > 0)
 
   return { simpleActions, bulkActions }
 }

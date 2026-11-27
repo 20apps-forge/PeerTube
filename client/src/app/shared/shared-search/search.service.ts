@@ -1,149 +1,86 @@
-import { Observable, of } from 'rxjs'
-import { catchError, map, switchMap } from 'rxjs/operators'
 import { HttpClient, HttpParams } from '@angular/common/http'
-import { Injectable, inject } from '@angular/core'
-import { ComponentPaginationLight, RestExtractor, RestPagination, RestService } from '@app/core'
+import { inject, Injectable } from '@angular/core'
+import { ComponentPaginationLight, RestService } from '@app/core'
+import { VideoChannel } from '@app/shared/shared-main/channel/video-channel.model'
+import { Video } from '@app/shared/shared-main/video/video.model'
+import { VideoPlaylist } from '@app/shared/shared-video-playlist/video-playlist.model'
+import { environment } from 'src/environments/environment'
 import {
   ResultList,
-  Video as VideoServerModel,
-  VideoChannel as VideoChannelServerModel,
-  VideoPlaylist as VideoPlaylistServerModel
+  Video as VideoServer,
+  VideoChannel as VideoChannelServer,
+  VideoPlaylist as VideoPlaylistServer
 } from '@peertube/peertube-models'
-import { environment } from '../../../environments/environment'
+import { Observable, of } from 'rxjs'
+import { catchError, map } from 'rxjs/operators'
 import { AdvancedSearch } from './advanced-search.model'
-import { Video } from '../shared-main/video/video.model'
-import { VideoChannel } from '../shared-main/channel/video-channel.model'
-import { VideoService } from '../shared-main/video/video.service'
-import { VideoChannelService } from '../shared-main/channel/video-channel.service'
-import { VideoPlaylist } from '../shared-video-playlist/video-playlist.model'
-import { VideoPlaylistService } from '../shared-video-playlist/video-playlist.service'
 
-@Injectable()
+@Injectable({ providedIn: 'root' })
 export class SearchService {
-  private authHttp = inject(HttpClient)
-  private restExtractor = inject(RestExtractor)
-  private restService = inject(RestService)
-  private videoService = inject(VideoService)
-  private playlistService = inject(VideoPlaylistService)
-
   static BASE_SEARCH_URL = environment.apiUrl + '/api/v1/search/'
 
-  searchVideos (parameters: {
+  private authHttp = inject(HttpClient)
+  private restService = inject(RestService)
+
+  searchVideos (options: {
     search?: string
     componentPagination?: ComponentPaginationLight
     advancedSearch?: AdvancedSearch
-    uuids?: string[]
     skipCount?: boolean
   }): Observable<ResultList<Video>> {
-    const { search, uuids, componentPagination, advancedSearch, skipCount } = parameters
-
-    if (advancedSearch?.resultType !== undefined && advancedSearch.resultType !== 'videos') {
-      return of({ total: 0, data: [] })
+    const pagination = this.restService.componentToRestPagination(options.componentPagination || { currentPage: 1, itemsPerPage: 10 })
+    let params = this.restService.addRestGetParams(new HttpParams(), pagination, options.advancedSearch?.sort || '-match')
+    if (options.search) params = params.set('search', options.search)
+    if (options.skipCount) params = params.set('skipCount', 'true')
+    if (options.advancedSearch?.uuids?.length) {
+      for (const u of options.advancedSearch.uuids) params = params.append('uuids', u)
     }
 
-    const url = SearchService.BASE_SEARCH_URL + 'videos'
-    let pagination: RestPagination
-
-    if (componentPagination) {
-      pagination = this.restService.componentToRestPagination(componentPagination)
-    }
-
-    let params = new HttpParams()
-    params = this.restService.addRestGetParams(params, pagination)
-
-    if (search) params = params.append('search', search)
-    if (skipCount === true) params = params.append('skipCount', true)
-    if (uuids) params = this.restService.addArrayParams(params, 'uuids', uuids)
-
-    if (advancedSearch) {
-      const advancedSearchObject = advancedSearch.toVideosAPIObject()
-
-      params = this.restService.addObjectParams(params, advancedSearchObject)
-    }
-
-    params = this.videoService.buildNSFWParams(params, {})
-
-    return this.authHttp
-      .get<ResultList<VideoServerModel>>(url, { params })
+    return this.authHttp.get<ResultList<VideoServer>>(SearchService.BASE_SEARCH_URL + 'videos', { params })
       .pipe(
-        switchMap(res => this.videoService.extractVideos(res)),
-        catchError(err => this.restExtractor.handleError(err))
+        map(res => ({
+          total: res.total,
+          data: (res.data || []).map(v => new Video(v))
+        })),
+        catchError(() => of({ total: 0, data: [] }))
       )
   }
 
-  searchVideoChannels (parameters: {
+  searchVideoChannels (options: {
     search?: string
-    advancedSearch?: AdvancedSearch
     componentPagination?: ComponentPaginationLight
-    handles?: string[]
+    advancedSearch?: AdvancedSearch
   }): Observable<ResultList<VideoChannel>> {
-    const { search, advancedSearch, componentPagination, handles } = parameters
+    const pagination = this.restService.componentToRestPagination(options.componentPagination || { currentPage: 1, itemsPerPage: 10 })
+    let params = this.restService.addRestGetParams(new HttpParams(), pagination, '-match')
+    if (options.search) params = params.set('search', options.search)
 
-    if (advancedSearch?.resultType !== undefined && advancedSearch.resultType !== 'channels') {
-      return of({ total: 0, data: [] })
-    }
-
-    const url = SearchService.BASE_SEARCH_URL + 'video-channels'
-
-    let pagination: RestPagination
-    if (componentPagination) {
-      pagination = this.restService.componentToRestPagination(componentPagination)
-    }
-
-    let params = new HttpParams()
-    params = this.restService.addRestGetParams(params, pagination)
-
-    if (search) params = params.append('search', search)
-    if (handles) params = this.restService.addArrayParams(params, 'handles', handles)
-
-    if (advancedSearch) {
-      const advancedSearchObject = advancedSearch.toChannelAPIObject()
-      params = this.restService.addObjectParams(params, advancedSearchObject)
-    }
-
-    return this.authHttp
-      .get<ResultList<VideoChannelServerModel>>(url, { params })
+    return this.authHttp.get<ResultList<VideoChannelServer>>(SearchService.BASE_SEARCH_URL + 'video-channels', { params })
       .pipe(
-        map(res => VideoChannelService.extractVideoChannels(res)),
-        catchError(err => this.restExtractor.handleError(err))
+        map(res => ({
+          total: res.total,
+          data: (res.data || []).map(c => new VideoChannel(c))
+        })),
+        catchError(() => of({ total: 0, data: [] }))
       )
   }
 
-  searchVideoPlaylists (parameters: {
+  searchVideoPlaylists (options: {
     search?: string
-    advancedSearch?: AdvancedSearch
     componentPagination?: ComponentPaginationLight
-    uuids?: string[]
+    advancedSearch?: AdvancedSearch
   }): Observable<ResultList<VideoPlaylist>> {
-    const { search, advancedSearch, componentPagination, uuids } = parameters
+    const pagination = this.restService.componentToRestPagination(options.componentPagination || { currentPage: 1, itemsPerPage: 10 })
+    let params = this.restService.addRestGetParams(new HttpParams(), pagination, '-match')
+    if (options.search) params = params.set('search', options.search)
 
-    if (advancedSearch?.resultType !== undefined && advancedSearch.resultType !== 'playlists') {
-      return of({ total: 0, data: [] })
-    }
-
-    const url = SearchService.BASE_SEARCH_URL + 'video-playlists'
-
-    let pagination: RestPagination
-    if (componentPagination) {
-      pagination = this.restService.componentToRestPagination(componentPagination)
-    }
-
-    let params = new HttpParams()
-    params = this.restService.addRestGetParams(params, pagination)
-
-    if (search) params = params.append('search', search)
-    if (uuids) params = this.restService.addArrayParams(params, 'uuids', uuids)
-
-    if (advancedSearch) {
-      const advancedSearchObject = advancedSearch.toPlaylistAPIObject()
-      params = this.restService.addObjectParams(params, advancedSearchObject)
-    }
-
-    return this.authHttp
-      .get<ResultList<VideoPlaylistServerModel>>(url, { params })
+    return this.authHttp.get<ResultList<VideoPlaylistServer>>(SearchService.BASE_SEARCH_URL + 'video-playlists', { params })
       .pipe(
-        switchMap(res => this.playlistService.extractPlaylists(res)),
-        catchError(err => this.restExtractor.handleError(err))
+        map(res => ({
+          total: res.total,
+          data: (res.data || []).map(p => new VideoPlaylist(p))
+        })),
+        catchError(() => of({ total: 0, data: [] }))
       )
   }
 }

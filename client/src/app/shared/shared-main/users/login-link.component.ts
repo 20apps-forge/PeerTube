@@ -1,25 +1,30 @@
-import { booleanAttribute, Component, inject, input, ChangeDetectionStrategy } from '@angular/core'
-import { ServerService } from '@app/core'
-import { PluginsManager } from '@root-helpers/plugins-manager'
-import { environment } from '../../../../environments/environment'
-import { LinkComponent } from '../common/link.component'
+import { CommonModule } from '@angular/common'
+import { booleanAttribute, ChangeDetectionStrategy, Component, inject, input } from '@angular/core'
+import { RouterLink } from '@angular/router'
+import { AuthService } from '@app/core'
+import { GlobalIconComponent } from '@app/shared/shared-icons/global-icon.component'
 
 @Component({
   selector: 'my-login-link',
-  templateUrl: './login-link.component.html',
-  styleUrls: [ './login-link.component.scss' ],
+  template: `
+    <a [routerLink]="['/login']" [class]="className()" [title]="label() || defaultLabel">
+      @if (icon()) {
+        <my-global-icon iconName="user"></my-global-icon>
+      }
+      @if (label() !== '') {
+        <span>{{ label() }}</span>
+      }
+    </a>
+  `,
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [ LinkComponent ]
+  imports: [ CommonModule, RouterLink, GlobalIconComponent ]
 })
 export class LoginLinkComponent {
-  private server = inject(ServerService)
+  private authService = inject(AuthService)
 
-  readonly label = input($localize`Login`)
+  readonly className = input<string>('peertube-button-link primary-button')
   readonly icon = input(false, { transform: booleanAttribute })
+  readonly label = input<string>($localize`Login`)
 
-  readonly className = input<string>(undefined)
-
-  getExternalLoginHref () {
-    return PluginsManager.getDefaultLoginHref(environment.apiUrl, this.server.getHTMLConfig())
-  }
+  defaultLabel = $localize`Login`
 }

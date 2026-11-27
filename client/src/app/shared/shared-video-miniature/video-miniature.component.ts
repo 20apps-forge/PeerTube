@@ -1,383 +1,122 @@
-import { CommonModule, NgTemplateOutlet } from '@angular/common'
-import {
-  ChangeDetectionStrategy,
-  ChangeDetectorRef,
-  Component,
-  DestroyRef,
-  OnInit,
-  booleanAttribute,
-  inject,
-  input,
-  numberAttribute,
-  output
-} from '@angular/core'
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
-import { AuthService, ScreenService, ServerService, User } from '@app/core'
-import { NgbTooltipModule } from '@ng-bootstrap/ng-bootstrap'
-import { HTMLServerConfig, VideoPlaylistType, VideoPrivacy } from '@peertube/peertube-models'
-import { first, switchMap } from 'rxjs/operators'
-import { LinkType } from '../../../types/link.type'
-import { ActorAvatarComponent } from '../shared-actor-image/actor-avatar.component'
-import { ActorHostComponent } from '../shared-actor/actor-host.component'
-import { GlobalIconComponent } from '../shared-icons/global-icon.component'
-import { LinkComponent } from '../shared-main/common/link.component'
-import { DateToggleComponent } from '../shared-main/date/date-toggle.component'
-import { Video } from '../shared-main/video/video.model'
-import { VideoService } from '../shared-main/video/video.service'
-import { VideoThumbnailComponent } from '../shared-thumbnail/video-thumbnail.component'
-import { VideoPlaylistService } from '../shared-video-playlist/video-playlist.service'
-import { VideoViewsCounterComponent } from '../shared-video/video-views-counter.component'
-import { VideoActionsDisplayType, VideoActionsDropdownComponent } from './video-actions-dropdown.component'
+import { CommonModule } from '@angular/common'
+import { booleanAttribute, ChangeDetectionStrategy, Component, input, output } from '@angular/core'
+import { RouterLink } from '@angular/router'
+import { User } from '@app/core'
+import { ActorAvatarComponent } from '@app/shared/shared-actor-image/actor-avatar.component'
+import { NumberFormatterPipe } from '@app/shared/shared-main/common/number-formatter.pipe'
+import { FromNowPipe } from '@app/shared/shared-main/date/from-now.pipe'
+import { TimeDurationFormatterPipe } from '@app/shared/shared-main/date/time-duration-formatter.pipe'
+import { Video } from '@app/shared/shared-main/video/video.model'
+import { VideoActionsDropdownComponent } from './video-actions-dropdown.component'
 
-export type MiniatureDisplayOptions = {
+export interface MiniatureDisplayOptions {
   date?: boolean
   views?: boolean
+  by?: boolean
   avatar?: boolean
   privacyLabel?: boolean
-
-  by?: boolean
-  forceChannelInBy?: boolean
+  state?: boolean
+  blacklistInfo?: boolean
+  nsfw?: boolean
 }
 
 @Component({
   selector: 'my-video-miniature',
-  styleUrls: [ './video-miniature.component.scss' ],
-  templateUrl: './video-miniature.component.html',
-  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    @if (video()) {
+      <div class="video-miniature" [class.display-as-row]="displayAsRow()">
+        <a
+          class="video-thumbnail"
+          [routerLink]="['/w', video().shortUUID || video().uuid]"
+          [attr.aria-label]="video().name"
+        >
+          <img
+            [src]="video().thumbnailPath || video().previewPath || '/assets/images/default-thumbnail.svg'"
+            [alt]="video().name"
+            loading="lazy"
+          />
+          @if (video().isLive) {
+            <span class="video-thumbnail-duration-overlay bg-danger text-white" i18n>LIVE</span>
+          } @else if (video().duration > 0) {
+            <span class="video-thumbnail-duration-overlay">{{ video().duration | myTimeDurationFormatter }}</span>
+          }
+        </a>
+
+        <div class="video-miniature-information">
+          @if (opts.avatar && video().channel) {
+            <a [routerLink]="['/c', video().channel.nameWithHost]" class="video-miniature-actor-avatar">
+              <my-actor-avatar [actor]="video().channel" actorType="channel" [size]="actorImageSize()"></my-actor-avatar>
+            </a>
+          }
+
+          <div class="video-miniature-details">
+            <a class="video-miniature-name" [routerLink]="['/w', video().shortUUID || video().uuid]" [title]="video().name">
+              {{ video().name }}
+            </a>
+
+            @if (opts.by !== false && video().channel) {
+              <a class="video-miniature-created-by" [routerLink]="['/c', video().channel.nameWithHost]">
+                {{ video().channel.displayName }}
+              </a>
+            }
+
+            <div class="video-miniature-views-date">
+              @if (opts.views !== false) {
+                <span>{{ video().views | myNumberFormatter }} views</span>
+              }
+              @if (opts.views !== false && opts.date !== false) {
+                <span> • </span>
+              }
+              @if (opts.date !== false) {
+                <span>{{ video().publishedAt | myFromNow }}</span>
+              }
+            </div>
+          </div>
+
+          @if (displayVideoActions()) {
+            <my-video-actions-dropdown
+              [video]="video()"
+              [displayOptions]="{ download: true, update: true, delete: true }"
+              (videoRemoved)="videoRemoved.emit()"
+            ></my-video-actions-dropdown>
+          }
+        </div>
+      </div>
+    }
+  `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   imports: [
     CommonModule,
-    VideoThumbnailComponent,
+    RouterLink,
     ActorAvatarComponent,
-    LinkComponent,
-    DateToggleComponent,
-    VideoViewsCounterComponent,
-    VideoActionsDropdownComponent,
-    ActorHostComponent,
-    GlobalIconComponent,
-    NgbTooltipModule,
-    NgTemplateOutlet
+    TimeDurationFormatterPipe,
+    NumberFormatterPipe,
+    FromNowPipe,
+    VideoActionsDropdownComponent
   ]
 })
-export class VideoMiniatureComponent implements OnInit {
-  private destroyRef = inject(DestroyRef)
-  private screenService = inject(ScreenService)
-  private serverService = inject(ServerService)
-  private authService = inject(AuthService)
-  private videoPlaylistService = inject(VideoPlaylistService)
-  private videoService = inject(VideoService)
-  private cd = inject(ChangeDetectorRef)
-
-  readonly user = input.required<User>()
-  readonly video = input.required<Video>()
-  readonly thumbnailSizes = input('')
-
+export class VideoMiniatureComponent {
+  readonly video = input<Video>()
+  readonly user = input<User>()
   readonly displayOptions = input<MiniatureDisplayOptions>({
     date: true,
     views: true,
     by: true,
     avatar: true,
-    privacyLabel: false,
-    forceChannelInBy: false
+    privacyLabel: false
   })
-
-  readonly displayVideoActions = input(true)
-  readonly videoActionsDisplayOptions = input<VideoActionsDisplayType>({
-    playlist: true,
-    download: false,
-    update: true,
-    blacklist: true,
-    delete: true,
-    report: true,
-    duplicate: true,
-    muteByUser: true,
-    muteByServer: true
-  })
-
-  readonly actorImageSize = input(34, { transform: numberAttribute })
-
   readonly displayAsRow = input(false, { transform: booleanAttribute })
-
-  readonly videoLinkType = input<LinkType>('internal')
-
-  // Level of the video title in the page heading hierarchy (renders role="heading" + aria-level instead of a real h1-h6 tag,
-  // since the miniature can be reused at different nesting depths depending on the page)
-  readonly headingLevel = input<number>(undefined)
-
-  readonly videoBlocked = output()
-  readonly videoUnblocked = output()
-  readonly videoRemoved = output()
-  readonly muted = output()
-
-  showActions = false
-  serverConfig: HTMLServerConfig
-
-  addToWatchLaterText: string
-  addedToWatchLaterText: string
-  inWatchLaterPlaylist: boolean
-  channelLinkTitle = ''
-
-  watchLaterPlaylist: {
-    id: number
-    playlistElementId?: number
-  }
-
-  videoRouterLink: string | any[] = []
-  videoHref: string
-  videoTarget: string
-
-  ownerRouterLink: string | any[] = []
-  ownerHref: string
-  ownerTarget: string
-
-  nsfwTooltip: string
-
-  defaultThumbnailSizes: string
-
-  private ownerDisplayType: 'account' | 'videoChannel'
-  private actionsLoaded = false
-
-  get preferAuthorDisplayName () {
-    return this.serverConfig.client.videos.miniature.preferAuthorDisplayName
-  }
-
-  get authorAccount () {
-    return this.preferAuthorDisplayName
-      ? this.video().account.displayName
-      : this.video().account.name
-  }
-
-  get authorChannel () {
-    return this.preferAuthorDisplayName
-      ? this.video().channel.displayName
-      : this.video().channel.name
-  }
-
-  ngOnInit () {
-    this.serverConfig = this.serverService.getHTMLConfig()
-
-    if (this.displayAsRow()) {
-      this.defaultThumbnailSizes = '280px'
-    } else {
-      this.defaultThumbnailSizes = '(width <= 800px) 800px, 280px'
-    }
-
-    this.buildVideoLink()
-    this.buildOwnerLink()
-
-    this.setUpBy()
-
-    this.nsfwTooltip = this.videoService.buildNSFWTooltip(this.video())
-    this.channelLinkTitle = $localize`${this.video().channel.name} (channel page)`
-
-    // We rely on mouseenter to lazy load actions
-    if (this.screenService.isInTouchScreen()) {
-      this.loadActions()
-    }
-  }
-
-  private buildVideoLink () {
-    const videoLinkType = this.videoLinkType()
-    const video = this.video()
-    if (videoLinkType === 'internal' || !video.url) {
-      this.videoRouterLink = Video.buildWatchUrl(video)
-      return
-    }
-
-    if (videoLinkType === 'external') {
-      this.videoRouterLink = null
-      this.videoHref = video.url
-      this.videoTarget = '_blank'
-      return
-    }
-
-    // Lazy load
-    this.videoRouterLink = [ '/search/lazy-load-video', { url: video.url } ]
-  }
-
-  private buildOwnerLink () {
-    const video = this.video()
-
-    const linkType = this.videoLinkType()
-
-    if (linkType === 'internal' || !video.channel.url) {
-      this.ownerRouterLink = `/c/${video.byVideoChannel}`
-      return
-    }
-
-    if (linkType === 'external') {
-      this.ownerRouterLink = null
-      this.ownerHref = video.channel.url
-      this.ownerTarget = '_blank'
-      return
-    }
-
-    // Lazy load
-    this.ownerRouterLink = [ '/search/lazy-load-channel', { url: video.channel.url } ]
-  }
-
-  // ---------------------------------------------------------------------------
-
-  displayOwnerAccount () {
-    return this.ownerDisplayType === 'account'
-  }
-
-  displayOwnerVideoChannel () {
-    return this.ownerDisplayType === 'videoChannel'
-  }
-
-  isUnlistedVideo () {
-    return this.video().privacy.id === VideoPrivacy.UNLISTED
-  }
-
-  isPrivateVideo () {
-    return this.video().privacy.id === VideoPrivacy.PRIVATE
-  }
-
-  isPasswordProtectedVideo () {
-    return this.video().privacy.id === VideoPrivacy.PASSWORD_PROTECTED
-  }
-
-  // The owner link always targets the channel page, even when we display the account name (see buildOwnerLink)
-  getOwnerLinkTitle () {
-    const owner = this.displayOwnerAccount()
-      ? this.authorAccount
-      : this.authorChannel
-
-    return $localize`Go to the channel page of ${owner}`
-  }
-
-  getVideoAriaLabel () {
-    return $localize`Watch video ${this.video().name}`
-  }
-
-  getVideoActionsLabel () {
-    return $localize`Open actions of video ${this.video().name}`
-  }
-
-  loadActions () {
-    if (this.actionsLoaded) return
-    if (this.displayVideoActions()) this.showActions = true
-
-    this.loadWatchLater()
-
-    this.actionsLoaded = true
-  }
-
-  onVideoBlocked () {
-    this.videoBlocked.emit()
-  }
-
-  onVideoUnblocked () {
-    this.videoUnblocked.emit()
-  }
-
-  onVideoRemoved () {
-    this.videoRemoved.emit()
-  }
-
-  onMuted () {
-    this.muted.emit()
-  }
-
-  isUserLoggedIn () {
-    return this.authService.isLoggedIn()
-  }
-
-  onWatchLaterClick (currentState: boolean) {
-    if (currentState === true) this.removeFromWatchLater()
-    else this.addToWatchLater()
-
-    this.inWatchLaterPlaylist = !currentState
-  }
-
-  addToWatchLater () {
-    const body = { video: this.video() }
-
-    this.videoPlaylistService.addVideoInPlaylist(this.watchLaterPlaylist.id, body)
-      .subscribe(
-        ([ res ]) => {
-          this.watchLaterPlaylist.playlistElementId = res.videoPlaylistElement.id
-        }
-      )
-  }
-
-  removeFromWatchLater () {
-    this.videoPlaylistService.removeElementsFromPlaylist({
-      playlistId: this.watchLaterPlaylist.id,
-
-      elements: [
-        {
-          playlistElementId: this.watchLaterPlaylist.playlistElementId,
-          videoId: this.video().id
-        }
-      ]
-    }).subscribe(
-      _ => {
-        // empty
-      }
-    )
-  }
-
-  isWatchLaterPlaylistDisplayed () {
-    return !this.screenService.isInTouchScreen() &&
-      this.displayVideoActions() &&
-      this.isUserLoggedIn() &&
-      this.inWatchLaterPlaylist !== undefined
-  }
-
-  getClasses () {
-    return {
-      'display-as-row': this.displayAsRow(),
-      'has-avatar': this.displayOptions().avatar
-    }
-  }
-
-  // ---------------------------------------------------------------------------
-
-  hasNSFWWarning () {
-    return this.video().isNSFWWarnedForUser(this.user(), this.serverConfig)
-  }
-
-  hasNSFWBlur () {
-    return this.video().isNSFWBlurForUser(this.user(), this.serverConfig)
-  }
-
-  // ---------------------------------------------------------------------------
-
-  private setUpBy () {
-    if (this.displayOptions().forceChannelInBy) {
-      this.ownerDisplayType = 'videoChannel'
-      return
-    }
-
-    this.ownerDisplayType = this.videoService.buildDefaultOwnerDisplayType(this.video())
-  }
-
-  private loadWatchLater () {
-    if (this.screenService.isInTouchScreen() || !this.displayVideoActions() || !this.isUserLoggedIn()) return
-
-    this.authService.userInformationLoaded
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        first(),
-        switchMap(() => this.videoPlaylistService.listenToVideoPlaylistChange(this.video().id))
-      ).subscribe(existResult => {
-        const watchLaterPlaylist = this.authService.getUser().specialPlaylists.find(p => p.type === VideoPlaylistType.WATCH_LATER)
-        const existsInWatchLater = existResult.find(r => r.playlistId === watchLaterPlaylist.id)
-        this.inWatchLaterPlaylist = false
-
-        this.watchLaterPlaylist = {
-          id: watchLaterPlaylist.id
-        }
-
-        if (existsInWatchLater) {
-          this.inWatchLaterPlaylist = true
-          this.watchLaterPlaylist.playlistElementId = existsInWatchLater.playlistElementId
-        }
-
-        this.cd.markForCheck()
-      })
-
-    this.videoPlaylistService.runVideoExistsInPlaylistCheck(this.video().id)
+  readonly displayVideoActions = input(false, { transform: booleanAttribute })
+  readonly highlightLives = input(false, { transform: booleanAttribute })
+  readonly actorImageSize = input<string | number>(36)
+  readonly thumbnailSizes = input<string>('320px')
+  readonly headingLevel = input<number>(3)
+
+  readonly videoRemoved = output<void>()
+  readonly videoBlocked = output<void>()
+  readonly muted = output<void>()
+
+  get opts (): MiniatureDisplayOptions {
+    return this.displayOptions() || { date: true, views: true, by: true, avatar: true }
   }
 }

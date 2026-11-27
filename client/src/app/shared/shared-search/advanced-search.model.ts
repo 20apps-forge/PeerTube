@@ -1,224 +1,111 @@
-import { splitIntoArray } from '@app/helpers'
-import {
-  BooleanQuery,
-  SearchTargetType,
-  VideoChannelsSearchQuery,
-  VideoPlaylistsSearchQuery,
-  VideosSearchQuery
-} from '@peertube/peertube-models'
-
-export type AdvancedSearchResultType = 'videos' | 'playlists' | 'channels'
+import { Params } from '@angular/router'
+import { SearchTargetType, VideoFilter } from '@peertube/peertube-models'
 
 export class AdvancedSearch {
-  startDate: string // ISO 8601
-  endDate: string // ISO 8601
-
-  originallyPublishedStartDate: string // ISO 8601
-  originallyPublishedEndDate: string // ISO 8601
-
-  categoryOneOf: string
-
-  licenceOneOf: string
-
-  languageOneOf: string
-
-  tagsOneOf: string[]
-  tagsAllOf: string[]
-
-  durationMin: number // seconds
-  durationMax: number // seconds
-
-  isLive: BooleanQuery
-
-  host: string
-
-  sort: string
-
-  searchTarget: SearchTargetType
-  resultType: AdvancedSearchResultType
-
+  searchTarget?: SearchTargetType
+  sort?: string
+  nsfw?: 'true' | 'false' | 'both'
+  isLive?: boolean
+  filter?: VideoFilter
+  categoryOneOf?: number[]
+  licenceOneOf?: number[]
+  languageOneOf?: string[]
+  tagsOneOf?: string[]
+  tagsAllOf?: string[]
+  host?: string
+  startDate?: string
+  endDate?: string
+  originallyPublishedStartDate?: string
+  originallyPublishedEndDate?: string
+  durationMin?: number
+  durationMax?: number
+  uuids?: string[]
   excludeAlreadyWatched?: boolean
+  resultType?: 'videos' | 'channels' | 'playlists'
 
-  constructor (options?: {
-    startDate?: string
-    endDate?: string
-    originallyPublishedStartDate?: string
-    originallyPublishedEndDate?: string
-    categoryOneOf?: string
-    licenceOneOf?: string
-    languageOneOf?: string
-
-    tagsOneOf?: any
-    tagsAllOf?: any
-
-    isLive?: BooleanQuery
-
-    host?: string
-
-    durationMin?: string
-    durationMax?: string
-    sort?: string
-    searchTarget?: SearchTargetType
-    resultType?: AdvancedSearchResultType
-
-    excludeAlreadyWatched?: boolean
-  }) {
-    if (!options) return
-
-    this.startDate = options.startDate || undefined
-    this.endDate = options.endDate || undefined
-    this.originallyPublishedStartDate = options.originallyPublishedStartDate || undefined
-    this.originallyPublishedEndDate = options.originallyPublishedEndDate || undefined
-
-    this.isLive = options.isLive || undefined
-
-    this.categoryOneOf = options.categoryOneOf || undefined
-    this.licenceOneOf = options.licenceOneOf || undefined
-    this.languageOneOf = options.languageOneOf || undefined
-    this.tagsOneOf = splitIntoArray(options.tagsOneOf)
-    this.tagsAllOf = splitIntoArray(options.tagsAllOf)
-    this.durationMin = options.durationMin ? parseInt(options.durationMin, 10) : undefined
-    this.durationMax = options.durationMax ? parseInt(options.durationMax, 10) : undefined
-
-    this.host = options.host || undefined
-
-    this.searchTarget = options.searchTarget || undefined
-
-    this.resultType = options.resultType || undefined
-
-    this.excludeAlreadyWatched = options.excludeAlreadyWatched || undefined
-
-    if (!this.resultType && this.hasVideoFilter()) {
-      this.resultType = 'videos'
-    }
-
-    if (isNaN(this.durationMin)) this.durationMin = undefined
-    if (isNaN(this.durationMax)) this.durationMax = undefined
-
-    this.sort = options.sort || '-match'
-  }
-
-  containsValues () {
-    return this.size() !== 0
+  constructor (params?: Params) {
+    if (params) this.loadFromUrlObject(params)
   }
 
   reset () {
-    this.startDate = undefined
-    this.endDate = undefined
-    this.originallyPublishedStartDate = undefined
-    this.originallyPublishedEndDate = undefined
+    this.sort = undefined
+    this.nsfw = undefined
+    this.isLive = undefined
+    this.filter = undefined
     this.categoryOneOf = undefined
     this.licenceOneOf = undefined
     this.languageOneOf = undefined
     this.tagsOneOf = undefined
     this.tagsAllOf = undefined
+    this.host = undefined
+    this.startDate = undefined
+    this.endDate = undefined
+    this.originallyPublishedStartDate = undefined
+    this.originallyPublishedEndDate = undefined
     this.durationMin = undefined
     this.durationMax = undefined
-    this.isLive = undefined
-    this.host = undefined
-
-    this.sort = '-match'
+    this.uuids = undefined
+    this.excludeAlreadyWatched = undefined
+    this.resultType = undefined
   }
 
-  toUrlObject () {
-    return {
-      startDate: this.startDate,
-      endDate: this.endDate,
-      originallyPublishedStartDate: this.originallyPublishedStartDate,
-      originallyPublishedEndDate: this.originallyPublishedEndDate,
-      categoryOneOf: this.categoryOneOf,
-      licenceOneOf: this.licenceOneOf,
-      languageOneOf: this.languageOneOf,
-      tagsOneOf: this.tagsOneOf,
-      tagsAllOf: this.tagsAllOf,
-      durationMin: this.durationMin,
-      durationMax: this.durationMax,
-      isLive: this.isLive,
-      host: this.host,
-      sort: this.sort,
-      searchTarget: this.searchTarget,
-      resultType: this.resultType,
-      excludeAlreadyWatched: this.excludeAlreadyWatched
+  containsValues (): boolean {
+    return this.size() > 0 || Boolean(this.resultType)
+  }
+
+  size (): number {
+    let count = 0
+    const keys: (keyof AdvancedSearch)[] = [
+      'nsfw', 'isLive', 'categoryOneOf', 'licenceOneOf', 'languageOneOf',
+      'tagsOneOf', 'tagsAllOf', 'host', 'startDate', 'endDate',
+      'originallyPublishedStartDate', 'originallyPublishedEndDate', 'durationMin', 'durationMax'
+    ]
+    for (const k of keys) {
+      const val = this[k]
+      if (val !== undefined && val !== null && (!Array.isArray(val) || val.length > 0)) count++
     }
+    return count
   }
 
-  toVideosAPIObject (): VideosSearchQuery {
-    let isLive: boolean
-    if (this.isLive) isLive = this.isLive === 'true'
-
-    return {
-      startDate: this.startDate,
-      endDate: this.endDate,
-      originallyPublishedStartDate: this.originallyPublishedStartDate,
-      originallyPublishedEndDate: this.originallyPublishedEndDate,
-      categoryOneOf: splitIntoArray(this.categoryOneOf),
-      licenceOneOf: splitIntoArray(this.licenceOneOf),
-      languageOneOf: splitIntoArray(this.languageOneOf),
-      tagsOneOf: this.tagsOneOf,
-      tagsAllOf: this.tagsAllOf,
-      durationMin: this.durationMin,
-      durationMax: this.durationMax,
-      host: this.host,
-      isLive,
-      sort: this.sort,
-      searchTarget: this.searchTarget,
-      excludeAlreadyWatched: this.excludeAlreadyWatched
-    }
+  loadFromUrlObject (params: Params) {
+    if (params.searchTarget) this.searchTarget = params.searchTarget
+    if (params.sort) this.sort = params.sort
+    if (params.nsfw) this.nsfw = params.nsfw
+    if (params.isLive !== undefined) this.isLive = params.isLive === 'true' || params.isLive === true
+    if (params.host) this.host = params.host
+    if (params.startDate) this.startDate = params.startDate
+    if (params.endDate) this.endDate = params.endDate
+    if (params.originallyPublishedStartDate) this.originallyPublishedStartDate = params.originallyPublishedStartDate
+    if (params.originallyPublishedEndDate) this.originallyPublishedEndDate = params.originallyPublishedEndDate
+    if (params.durationMin) this.durationMin = Number(params.durationMin)
+    if (params.durationMax) this.durationMax = Number(params.durationMax)
+    if (params.categoryOneOf) this.categoryOneOf = Array.isArray(params.categoryOneOf) ? params.categoryOneOf.map(Number) : [ Number(params.categoryOneOf) ]
+    if (params.licenceOneOf) this.licenceOneOf = Array.isArray(params.licenceOneOf) ? params.licenceOneOf.map(Number) : [ Number(params.licenceOneOf) ]
+    if (params.languageOneOf) this.languageOneOf = Array.isArray(params.languageOneOf) ? params.languageOneOf : [ params.languageOneOf ]
+    if (params.tagsOneOf) this.tagsOneOf = Array.isArray(params.tagsOneOf) ? params.tagsOneOf : [ params.tagsOneOf ]
+    if (params.tagsAllOf) this.tagsAllOf = Array.isArray(params.tagsAllOf) ? params.tagsAllOf : [ params.tagsAllOf ]
+    if (params.resultType) this.resultType = params.resultType
   }
 
-  toPlaylistAPIObject (): VideoPlaylistsSearchQuery {
-    return {
-      host: this.host,
-      searchTarget: this.searchTarget
-    }
-  }
-
-  toChannelAPIObject (): VideoChannelsSearchQuery {
-    return {
-      host: this.host,
-      searchTarget: this.searchTarget
-    }
-  }
-
-  size () {
-    let acc = 0
-
-    if (this.isValidValue(this.startDate) || this.isValidValue(this.endDate)) acc++
-    if (this.isValidValue(this.originallyPublishedStartDate) || this.isValidValue(this.originallyPublishedEndDate)) acc++
-
-    if (this.isValidValue(this.categoryOneOf)) acc++
-    if (this.isValidValue(this.licenceOneOf)) acc++
-    if (this.isValidValue(this.languageOneOf)) acc++
-    if (this.isValidValue(this.tagsOneOf)) acc++
-    if (this.isValidValue(this.tagsAllOf)) acc++
-    if (this.isValidValue(this.durationMin) || this.isValidValue(this.durationMax)) acc++
-    if (this.isValidValue(this.isLive)) acc++
-    if (this.isValidValue(this.host)) acc++
-    if (this.isValidValue(this.resultType)) acc++
-
-    return acc
-  }
-
-  private isValidValue (val: any) {
-    if (val === undefined) return false
-    if (val === '') return false
-    if (Array.isArray(val) && val.length === 0) return false
-
-    return true
-  }
-
-  private hasVideoFilter () {
-    // Do not include languagesOneOf to prevent automatically filter our channels and playlists if the user has video language preferences
-    return this.startDate !== undefined ||
-      this.endDate !== undefined ||
-      this.originallyPublishedStartDate !== undefined ||
-      this.originallyPublishedEndDate !== undefined ||
-      this.categoryOneOf !== undefined ||
-      this.licenceOneOf !== undefined ||
-      this.tagsOneOf !== undefined ||
-      this.tagsAllOf !== undefined ||
-      this.durationMin !== undefined ||
-      this.durationMax !== undefined ||
-      this.isLive !== undefined
+  toUrlObject (): Params {
+    const out: Params = {}
+    if (this.searchTarget) out.searchTarget = this.searchTarget
+    if (this.sort) out.sort = this.sort
+    if (this.nsfw) out.nsfw = this.nsfw
+    if (this.isLive !== undefined) out.isLive = this.isLive
+    if (this.host) out.host = this.host
+    if (this.startDate) out.startDate = this.startDate
+    if (this.endDate) out.endDate = this.endDate
+    if (this.originallyPublishedStartDate) out.originallyPublishedStartDate = this.originallyPublishedStartDate
+    if (this.originallyPublishedEndDate) out.originallyPublishedEndDate = this.originallyPublishedEndDate
+    if (this.durationMin !== undefined) out.durationMin = this.durationMin
+    if (this.durationMax !== undefined) out.durationMax = this.durationMax
+    if (this.categoryOneOf?.length) out.categoryOneOf = this.categoryOneOf
+    if (this.licenceOneOf?.length) out.licenceOneOf = this.licenceOneOf
+    if (this.languageOneOf?.length) out.languageOneOf = this.languageOneOf
+    if (this.tagsOneOf?.length) out.tagsOneOf = this.tagsOneOf
+    if (this.tagsAllOf?.length) out.tagsAllOf = this.tagsAllOf
+    if (this.resultType) out.resultType = this.resultType
+    return out
   }
 }

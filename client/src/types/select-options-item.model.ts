@@ -1,30 +1,28 @@
-export interface SelectOptionsItem<T = string | number> {
+export interface SelectOptionsItem<T = number | string> {
   id: T
   label: string
-
   description?: string
-  imageUrl?: string
+  group?: string
+  disabled?: boolean
   classes?: string[]
-}
-
-export interface SelectChannelItem extends SelectOptionsItem {
-  id: number // Force number
-  name: string
-  support: string
-
-  editor: boolean
-  collaborate: boolean
-  owner: boolean
-
-  ownerAccountName: string
-  ownerAccountId: number
-  displayName: string
-
-  updatedAt: string | Date
 }
 
 export interface SelectOptionsGroup {
   label: string
-  value: string
   items: SelectOptionsItem[]
+}
+
+export interface SelectChannelItem extends SelectOptionsItem<number> {
+  id: number
+  name: string
+  label: string
+  displayName?: string
+  support?: string
+  editor?: boolean
+  collaborate?: boolean
+  owner?: boolean
+  imageUrl?: string
+  ownerAccountId?: number
+  ownerAccountName?: string
+  updatedAt?: Date | string
 }

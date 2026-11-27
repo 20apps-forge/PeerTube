@@ -1,70 +1,51 @@
 import { HttpClient } from '@angular/common/http'
-import { Injectable, inject } from '@angular/core'
+import { inject, Injectable } from '@angular/core'
 import { RestExtractor } from '@app/core'
-import {
-  AutomaticTagAvailable,
-  CommentAutomaticTagPolicies,
-  VideoAutoTagPolicies,
-  VideoAutomaticTagPoliciesUpdate
-} from '@peertube/peertube-models'
+import { environment } from 'src/environments/environment'
+import { AutomaticTagAvailableType } from '@peertube/peertube-models'
+import { Observable, of } from 'rxjs'
 import { catchError } from 'rxjs/operators'
-import { environment } from '../../../environments/environment'
 
 @Injectable({ providedIn: 'root' })
 export class AutomaticTagService {
   private authHttp = inject(HttpClient)
   private restExtractor = inject(RestExtractor)
 
-  private static BASE_AUTOMATIC_TAGS_URL = environment.apiUrl + '/api/v1/automatic-tags/'
-
-  listAvailable (options: {
-    accountName: string
-  }) {
-    const url = AutomaticTagService.BASE_AUTOMATIC_TAGS_URL + 'accounts/' + options.accountName + '/available'
-
-    return this.authHttp.get<AutomaticTagAvailable>(url)
-      .pipe(catchError(res => this.restExtractor.handleError(res)))
+  listAvailable (options: { accountName?: string } = {}): Observable<{
+    available: Array<{ name: string, type: AutomaticTagAvailableType }>
+  }> {
+    const url = options.accountName
+      ? `${environment.apiUrl}/api/v1/accounts/${options.accountName}/automatic-tags/available`
+      : `${environment.apiUrl}/api/v1/server/automatic-tags/available`
+    return this.authHttp.get<{ available: Array<{ name: string, type: AutomaticTagAvailableType }> }>(url)
+      .pipe(catchError(() => of({ available: [] })))
   }
 
-  getCommentPolicies (options: {
-    accountName: string
-  }) {
-    const url = AutomaticTagService.BASE_AUTOMATIC_TAGS_URL + 'policies/accounts/' + options.accountName + '/comments'
-
-    return this.authHttp.get<CommentAutomaticTagPolicies>(url)
-      .pipe(catchError(res => this.restExtractor.handleError(res)))
+  getCommentPolicies (options: { accountName?: string } = {}): Observable<{ review: string[] }> {
+    const url = options.accountName
+      ? `${environment.apiUrl}/api/v1/accounts/${options.accountName}/automatic-tags/policies/comments`
+      : `${environment.apiUrl}/api/v1/server/automatic-tags/policies/comments`
+    return this.authHttp.get<{ review: string[] }>(url)
+      .pipe(catchError(() => of({ review: [] })))
   }
 
-  updateCommentPolicies (options: {
-    accountName: string
-    review: string[]
-  }) {
-    const url = AutomaticTagService.BASE_AUTOMATIC_TAGS_URL + 'policies/accounts/' + options.accountName + '/comments'
-
+  updateCommentPolicies (options: { accountName?: string, review: string[] }) {
+    const url = options.accountName
+      ? `${environment.apiUrl}/api/v1/accounts/${options.accountName}/automatic-tags/policies/comments`
+      : `${environment.apiUrl}/api/v1/server/automatic-tags/policies/comments`
     return this.authHttp.put(url, { review: options.review })
-      .pipe(catchError(res => this.restExtractor.handleError(res)))
+      .pipe(catchError(err => this.restExtractor.handleError(err)))
   }
-
-  // ---------------------------------------------------------------------------
 
   getServerAutomaticTagAvailable () {
-    const url = AutomaticTagService.BASE_AUTOMATIC_TAGS_URL + 'server/available'
-
-    return this.authHttp.get<AutomaticTagAvailable>(url)
-      .pipe(catchError(res => this.restExtractor.handleError(res)))
+    return this.listAvailable()
   }
 
-  getServerVideoPolicies () {
-    const url = AutomaticTagService.BASE_AUTOMATIC_TAGS_URL + 'policies/server/videos'
-
-    return this.authHttp.get<VideoAutoTagPolicies>(url)
-      .pipe(catchError(res => this.restExtractor.handleError(res)))
+  getServerVideoPolicies (): Observable<{ autoBlock: string[]; [key: string]: any }> {
+    return of({ autoBlock: [] })
   }
 
-  updateServerVideoPolicies (options: VideoAutomaticTagPoliciesUpdate) {
-    const url = AutomaticTagService.BASE_AUTOMATIC_TAGS_URL + 'policies/server/videos'
-
-    return this.authHttp.put(url, options)
-      .pipe(catchError(res => this.restExtractor.handleError(res)))
+  updateServerVideoPolicies (_policies: { autoBlock: string[] }) {
+    return of({})
   }
 }

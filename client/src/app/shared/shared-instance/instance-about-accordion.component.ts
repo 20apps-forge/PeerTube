@@ -1,116 +1,107 @@
-import { Component, OnInit, inject, input, output, viewChild, ChangeDetectionStrategy } from '@angular/core'
-import { HooksService, Notifier } from '@app/core'
-import {
-  NgbAccordionBody,
-  NgbAccordionButton,
-  NgbAccordionCollapse,
-  NgbAccordionDirective,
-  NgbAccordionHeader,
-  NgbAccordionItem,
-  NgbAccordionToggle,
-  NgbCollapse
-} from '@ng-bootstrap/ng-bootstrap'
-import { About, ClientFilterHookName, PluginClientScope } from '@peertube/peertube-models'
-import { GlobalIconComponent } from '../shared-icons/global-icon.component'
-import { InstanceService } from '../shared-main/instance/instance.service'
-import { InstanceFeaturesTableComponent } from './instance-features-table.component'
+import { CommonModule } from '@angular/common'
+import { booleanAttribute, ChangeDetectionStrategy, Component, inject, input, OnInit, output, signal } from '@angular/core'
+import { NgbAccordionModule } from '@ng-bootstrap/ng-bootstrap'
+import { AboutHTML, InstanceService } from '@app/shared/shared-main/instance/instance.service'
 
 @Component({
   selector: 'my-instance-about-accordion',
-  templateUrl: './instance-about-accordion.component.html',
-  styleUrls: [ './instance-about-accordion.component.scss' ],
+  template: `
+    <div ngbAccordion>
+      @if (panels()?.terms !== false && aboutHtml.terms) {
+        <div ngbAccordionItem [collapsed]="!termsExpanded">
+          <h2 ngbAccordionHeader>
+            <button ngbAccordionButton i18n>Terms</button>
+          </h2>
+          <div ngbAccordionCollapse>
+            <div ngbAccordionBody>
+              <ng-template>
+                <div [innerHTML]="aboutHtml.terms"></div>
+              </ng-template>
+            </div>
+          </div>
+        </div>
+      }
+      @if (panels()?.codeOfConduct !== false && aboutHtml.codeOfConduct) {
+        <div ngbAccordionItem [collapsed]="!codeOfConductExpanded">
+          <h2 ngbAccordionHeader>
+            <button ngbAccordionButton i18n>Code of conduct</button>
+          </h2>
+          <div ngbAccordionCollapse>
+            <div ngbAccordionBody>
+              <ng-template>
+                <div [innerHTML]="aboutHtml.codeOfConduct"></div>
+              </ng-template>
+            </div>
+          </div>
+        </div>
+      }
+      @if (panels()?.moderation !== false && aboutHtml.moderationInformation) {
+        <div ngbAccordionItem>
+          <h2 ngbAccordionHeader>
+            <button ngbAccordionButton i18n>Moderation information</button>
+          </h2>
+          <div ngbAccordionCollapse>
+            <div ngbAccordionBody>
+              <ng-template>
+                <div [innerHTML]="aboutHtml.moderationInformation"></div>
+              </ng-template>
+            </div>
+          </div>
+        </div>
+      }
+    </div>
+  `,
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [
-    NgbAccordionDirective,
-    NgbAccordionItem,
-    NgbAccordionHeader,
-    NgbAccordionToggle,
-    NgbAccordionButton,
-    GlobalIconComponent,
-    NgbCollapse,
-    NgbAccordionCollapse,
-    NgbAccordionBody,
-    InstanceFeaturesTableComponent
-  ]
+  imports: [ CommonModule, NgbAccordionModule ]
 })
 export class InstanceAboutAccordionComponent implements OnInit {
   private instanceService = inject(InstanceService)
-  private notifier = inject(Notifier)
-  private hookService = inject(HooksService)
 
-  readonly accordion = viewChild<NgbAccordionDirective>('accordion')
+  readonly displayInstanceName = input(true, { transform: booleanAttribute })
+  readonly panels = input<Record<string, boolean>>({})
+  readonly pluginScope = input<string>()
+  readonly pluginHook = input<string>()
 
   readonly init = output<InstanceAboutAccordionComponent>()
 
-  readonly displayInstanceName = input(true)
-  readonly displayInstanceShortDescription = input(true)
-
-  readonly pluginScope = input<PluginClientScope>(undefined)
-  readonly pluginHook = input<ClientFilterHookName>(undefined)
-
-  readonly panels = input({
-    features: true,
-    administrators: true,
-    moderation: true,
-    codeOfConduct: true,
-    terms: true
-  })
-
-  about: About
-  aboutHtml = {
+  aboutHtml: AboutHTML = {
     terms: '',
     codeOfConduct: '',
     moderationInformation: '',
-    administrator: ''
+    administrator: '',
+    creationReason: '',
+    maintenanceLifetime: '',
+    businessModel: '',
+    hardwareInformation: ''
   }
 
-  pluginPanels: { id: string, title: string, html: string }[] = []
+  termsExpanded = false
+  codeOfConductExpanded = false
+  readonly accordion = signal<any>({
+    expandAll: () => {
+      this.termsExpanded = true
+      this.codeOfConductExpanded = true
+    },
+    collapseAll: () => {
+      this.termsExpanded = false
+      this.codeOfConductExpanded = false
+    }
+  })
 
-  async ngOnInit () {
-    this.instanceService.getAboutWithCache()
-      .subscribe({
-        next: async about => {
-          this.about = about
-
-          this.aboutHtml = await this.instanceService.buildHtml(about)
-
-          this.init.emit(this)
-        },
-
-        error: err => this.notifier.handleError(err)
+  ngOnInit () {
+    this.instanceService.getAboutWithCache().subscribe(about => {
+      this.instanceService.buildHtml(about).then(html => {
+        this.aboutHtml = html
+        this.init.emit(this)
       })
-
-    this.pluginPanels = await this.hookService.wrapObject([], this.pluginScope(), this.pluginHook())
+    })
   }
 
   expandTerms () {
-    this.accordion().expand('terms')
+    this.termsExpanded = true
   }
 
   expandCodeOfConduct () {
-    this.accordion().expand('code-of-conduct')
-  }
-
-  getAdministratorsPanel () {
-    if (!this.about) return false
-    if (!this.panels().administrators) return false
-
-    return !!(this.aboutHtml?.administrator || this.about?.instance.maintenanceLifetime || this.about?.instance.businessModel)
-  }
-
-  getTermsTitle () {
-    return $localize`Terms of ${this.about.instance.name}`
-  }
-
-  get moderationPanel () {
-    return this.panels().moderation && !!this.aboutHtml.moderationInformation
-  }
-
-  get codeOfConductPanel () {
-    return this.panels().codeOfConduct && !!this.aboutHtml.codeOfConduct
-  }
-
-  get termsPanel () {
-    return this.panels().terms && !!this.aboutHtml.terms
+    this.codeOfConductExpanded = true
   }
 }

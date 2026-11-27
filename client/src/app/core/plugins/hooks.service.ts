@@ -28,34 +28,34 @@ export class HooksService {
     })
   }
 
-  wrapObsFun<P, R, H1 extends ClientFilterHookName, H2 extends ClientFilterHookName> (
+  wrapObsFun<P = any, R = any, H1 extends ClientFilterHookName = ClientFilterHookName, H2 extends ClientFilterHookName = ClientFilterHookName> (
     fun: ObservableFunction<P, R>,
     params: P,
     scope: PluginClientScope,
     hookParamName: H1,
     hookResultName: H2
-  ) {
+  ): Observable<R> {
     return from(this.pluginService.ensurePluginsAreLoaded(scope))
       .pipe(
         mergeMap(() => this.wrapObjectWithoutScopeLoad(params, hookParamName)),
-        switchMap(params => fun(params)),
-        mergeMap(result => this.pluginService.runHook(hookResultName, result, params))
+        switchMap(p => fun(p as P)),
+        mergeMap(result => this.pluginService.runHook<R>(hookResultName, result, params))
       )
   }
 
-  async wrapFun<P, R, H1 extends ClientFilterHookName, H2 extends ClientFilterHookName> (
+  async wrapFun<P = any, R = any, H1 extends ClientFilterHookName = ClientFilterHookName, H2 extends ClientFilterHookName = ClientFilterHookName> (
     fun: RawFunction<P, R>,
     params: P,
     scope: PluginClientScope,
     hookParamName: H1,
     hookResultName: H2
-  ) {
+  ): Promise<R> {
     await this.pluginService.ensurePluginsAreLoaded(scope)
 
     const newParams = await this.wrapObjectWithoutScopeLoad(params, hookParamName)
-    const result = fun(newParams)
+    const result = fun(newParams as P)
 
-    return this.pluginService.runHook(hookResultName, result, params)
+    return this.pluginService.runHook<R>(hookResultName, result, params)
   }
 
   runAction<T, U extends ClientActionHookName> (hookName: U, scope: PluginClientScope, params?: T) {

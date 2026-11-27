@@ -1,30 +1,29 @@
-import { Component, OnInit, inject, input, ChangeDetectionStrategy } from '@angular/core'
+import { CommonModule } from '@angular/common'
+import { booleanAttribute, ChangeDetectionStrategy, Component, inject, input } from '@angular/core'
 import { RouterLink } from '@angular/router'
-import { AuthService, User } from '@app/core'
-import { GlobalIconComponent } from '../../shared-icons/global-icon.component'
-import { AlertComponent } from '../common/alert.component'
+import { AuthService } from '@app/core'
 
 @Component({
   selector: 'my-channels-setup-message',
-  templateUrl: './channels-setup-message.component.html',
-  styleUrls: [ './channels-setup-message.component.scss' ],
+  template: `
+    @if (hasNoChannels) {
+      <div class="alert alert-info">
+        <span i18n>You do not have any video channel yet.</span>
+        @if (!hideLink()) {
+          <a routerLink="/my-library/video-channels/create" class="ms-1 alert-link" i18n>Create a channel</a>
+        }
+      </div>
+    }
+  `,
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [ GlobalIconComponent, RouterLink, AlertComponent ]
+  imports: [ CommonModule, RouterLink ]
 })
-export class ChannelsSetupMessageComponent implements OnInit {
+export class ChannelsSetupMessageComponent {
   private authService = inject(AuthService)
+  readonly hideLink = input(false, { transform: booleanAttribute })
 
-  readonly hideLink = input(false)
-
-  user: User = null
-
-  hasChannelNotConfigured () {
-    if (!this.user.videoChannels) return false
-
-    return this.user.videoChannels.filter(c => (c.avatars.length === 0 || !c.description)).length > 0
-  }
-
-  ngOnInit () {
-    this.user = this.authService.getUser()
+  get hasNoChannels () {
+    const user = this.authService.getUser()
+    return user && (!user.videoChannels || user.videoChannels.length === 0)
   }
 }

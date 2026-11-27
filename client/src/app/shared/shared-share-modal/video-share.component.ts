@@ -1,106 +1,91 @@
-import { Component, ElementRef, inject, input, model, output, viewChild, ChangeDetectionStrategy } from '@angular/core'
-import { HooksService, ServerService } from '@app/core'
-import { VideoDetails } from '@app/shared/shared-main/video/video-details.model'
-import { NgbModal } from '@ng-bootstrap/ng-bootstrap'
+import { CommonModule } from '@angular/common'
+import { ChangeDetectionStrategy, Component, inject, input, output, viewChild } from '@angular/core'
+import { FormsModule } from '@angular/forms'
+import { Notifier } from '@app/core'
+import { GlobalIconComponent } from '@app/shared/shared-icons/global-icon.component'
 import { VideoCaption } from '@peertube/peertube-models'
-import { GlobalIconComponent } from '../shared-icons/global-icon.component'
-import { VideoPlaylist } from '../shared-video-playlist/video-playlist.model'
-import { SharePlaylistComponent } from './share-playlist.component'
-import { ShareVideoComponent } from './share-video.component'
-import { Customizations } from './video-share.model'
+import { Video } from '@app/shared/shared-main/video/video.model'
+import { VideoPlaylist } from '@app/shared/shared-video-playlist/video-playlist.model'
+import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap'
 
 @Component({
   selector: 'my-video-share',
-  templateUrl: './video-share.component.html',
+  template: `
+    <ng-template #modal let-close="close">
+      <div class="modal-header">
+        <h4 class="modal-title" i18n>Share</h4>
+        <button type="button" class="border-0 p-0" (click)="closeModal()">
+          <my-global-icon iconName="cross"></my-global-icon>
+        </button>
+      </div>
+      <div class="modal-body">
+        <label class="form-label" i18n>URL</label>
+        <div class="input-group mb-3">
+          <input type="text" class="form-control" [value]="shareUrl" readonly />
+          <button type="button" class="peertube-button primary-button" (click)="copyUrl()" i18n>Copy</button>
+        </div>
+        @if (video()) {
+          <label class="form-label" i18n>Embed HTML</label>
+          <textarea class="form-control" rows="3" readonly>{{ embedHtml }}</textarea>
+        }
+      </div>
+    </ng-template>
+  `,
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [
-    GlobalIconComponent,
-    SharePlaylistComponent,
-    ShareVideoComponent
-  ]
+  imports: [ CommonModule, FormsModule, GlobalIconComponent ]
 })
 export class VideoShareComponent {
   private modalService = inject(NgbModal)
-  private server = inject(ServerService)
-  private hooks = inject(HooksService)
+  private notifier = inject(Notifier)
 
-  readonly modal = viewChild<ElementRef>('modal')
-  readonly playlistShare = viewChild(SharePlaylistComponent)
-  readonly videoShare = viewChild(ShareVideoComponent)
-
-  readonly video = input<VideoDetails>(null)
+  readonly video = input<Video>()
   readonly videoCaptions = input<VideoCaption[]>([])
-  readonly playlist = input<VideoPlaylist>(null)
-  readonly playlistPosition = model<number>(null)
+  readonly playlist = input<VideoPlaylist>()
+  readonly modalClosed = output<void>()
 
-  readonly modalClosed = output()
+  readonly modal = viewChild<any>('modal')
 
-  customizations: Customizations
+  startTime?: number
+  playlistPosition?: number
+  private openedModal?: NgbModalRef
 
-  show (currentVideoTimestamp?: number, currentPlaylistPosition?: number) {
-    let subtitle: string
-    const videoCaptions = this.videoCaptions()
-    if (videoCaptions && videoCaptions.length !== 0) {
-      subtitle = videoCaptions[0].language.id
+  get shareUrl (): string {
+    const v = this.video()
+    const p = this.playlist()
+    if (v) {
+      const base = `${window.location.origin}/w/${v.shortUUID || v.uuid}`
+      return this.startTime ? `${base}?start=${Math.floor(this.startTime)}s` : base
     }
-
-    this.customizations = new Proxy({
-      startAtCheckbox: false,
-      startAt: currentVideoTimestamp ? Math.floor(currentVideoTimestamp) : 0,
-
-      stopAtCheckbox: false,
-      stopAt: this.video()?.duration,
-
-      subtitleCheckbox: false,
-      subtitle,
-
-      loop: false,
-      originUrl: false,
-      autoplay: false,
-      muted: false,
-
-      // Embed options
-      embedP2P: this.server.getHTMLConfig().defaults.p2p.embed.enabled,
-      embedPiP: true,
-      onlyEmbedUrl: false,
-      title: true,
-      warningTitle: true,
-      controlBar: true,
-      contextMenu: true,
-      peertubeLink: true,
-      responsive: false,
-
-      includeVideoInPlaylist: false
-    }, {
-      set: (target, prop, value) => {
-        ;(target as any)[prop] = value
-
-        if (prop === 'embedP2P') {
-          // Auto enabled warning title if P2P is enabled
-          this.customizations.warningTitle = value
-        }
-
-        this.onUpdate()
-
-        return true
-      }
-    })
-
-    this.playlistPosition.set(currentPlaylistPosition)
-
-    this.onUpdate()
-
-    const activeModal = this.modalService.open(this.modal(), { centered: true })
-
-    activeModal.shown.subscribe(() => {
-      this.hooks.runAction('action:modal.share.shown', 'video-watch', { video: this.video(), playlist: this.playlist() })
-    })
-
-    activeModal.hidden.subscribe(() => this.modalClosed.emit())
+    if (p) {
+      return `${window.location.origin}/w/p/${p.shortUUID || p.uuid}`
+    }
+    return window.location.href
   }
 
-  onUpdate () {
-    this.playlistShare()?.onUpdate()
-    this.videoShare()?.onUpdate()
+  get embedHtml (): string {
+    const v = this.video()
+    if (!v) return ''
+    return `<iframe width="560" height="315" src="${window.location.origin}/videos/embed/${v.uuid}" frameborder="0" allowfullscreen></iframe>`
+  }
+
+  show (startTime?: number, playlistPosition?: number) {
+    this.startTime = startTime
+    this.playlistPosition = playlistPosition
+    this.openedModal = this.modalService.open(this.modal(), { centered: true })
+    this.openedModal.result.finally(() => this.modalClosed.emit())
+    return this.openedModal
+  }
+
+  closeModal () {
+    this.openedModal?.close()
+  }
+
+  async copyUrl () {
+    try {
+      await navigator.clipboard.writeText(this.shareUrl)
+      this.notifier.success($localize`Copied to clipboard`)
+    } catch {
+      this.notifier.info(this.shareUrl)
+    }
   }
 }

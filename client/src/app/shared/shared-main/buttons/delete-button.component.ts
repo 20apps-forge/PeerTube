@@ -1,34 +1,31 @@
-import { ChangeDetectionStrategy, Component, OnChanges, input, model } from '@angular/core'
-import { ButtonComponent, ButtonTheme } from './button.component'
+import { CommonModule } from '@angular/common'
+import { booleanAttribute, ChangeDetectionStrategy, Component, input } from '@angular/core'
+import { ButtonComponent } from './button.component'
 
 @Component({
   selector: 'my-delete-button',
   template: `
     <my-button
-      icon="delete" theme="secondary"
-      [disabled]="disabled()" [label]="label()" [title]="title()"
-      [responsiveLabel]="responsiveLabel()" [theme]="theme()"
+      [label]="resolvedLabel"
+      [icon]="'delete'"
+      [theme]="theme()"
+      [disabled]="disabled()"
+      [responsiveLabel]="responsiveLabel()"
+      [title]="title()"
     ></my-button>
   `,
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ ButtonComponent ]
+  changeDetection: ChangeDetectionStrategy.Eager,
+  imports: [ CommonModule, ButtonComponent ]
 })
-export class DeleteButtonComponent implements OnChanges {
-  readonly label = model<string>(undefined)
-  readonly title = model<string>(undefined)
-  readonly responsiveLabel = input(false)
-  readonly disabled = input<boolean>(undefined)
-  readonly theme = input<ButtonTheme>('secondary')
+export class DeleteButtonComponent {
+  readonly label = input<string>('')
+  readonly theme = input<'primary' | 'secondary' | 'tertiary' | 'danger'>('secondary')
+  readonly disabled = input(false, { transform: booleanAttribute })
+  readonly responsiveLabel = input(false, { transform: booleanAttribute })
+  readonly title = input<string>($localize`Delete`)
 
-  ngOnChanges () {
-    const label = this.label()
-    if (label === undefined && !this.title()) {
-      this.title.set($localize`Delete`)
-    }
-
-    // <my-delete-button label /> Use default label
-    if (label === '') {
-      this.label.set($localize`Delete`)
-    }
+  get resolvedLabel () {
+    const l = this.label()
+    return l === '' ? $localize`Delete` : l
   }
 }

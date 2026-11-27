@@ -1,7 +1,7 @@
 export interface ComponentPagination {
   currentPage: number
   itemsPerPage: number
-  totalItems: number
+  totalItems?: number | null
   itemsRemoved?: number
 }
 

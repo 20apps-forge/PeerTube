@@ -1,130 +1,57 @@
-import { CommonModule, NgTemplateOutlet } from '@angular/common'
-import { booleanAttribute, ChangeDetectionStrategy, Component, ContentChild, input, OnChanges, output, TemplateRef } from '@angular/core'
-import { Params, RouterLink } from '@angular/router'
-import { ActorAvatarComponent, ActorAvatarInput, ActorAvatarType } from '@app/shared/shared-actor-image/actor-avatar.component'
-import { GlobalIconName } from '@app/shared/shared-icons/global-icon.component'
-import { NgbDropdownMenu, NgbDropdownModule, NgbTooltipModule } from '@ng-bootstrap/ng-bootstrap'
-import { GlobalIconComponent } from '../../shared-icons/global-icon.component'
-import { CollaboratorStateType } from '../channel/collaborator-state.component'
+import { CommonModule } from '@angular/common'
+import { ChangeDetectionStrategy, Component, input } from '@angular/core'
+import { NgbDropdownModule } from '@ng-bootstrap/ng-bootstrap'
+import { GlobalIconComponent, GlobalIconName } from '../../shared-icons/global-icon.component'
 
-export type DropdownAction<T, D = never> = {
-  label: string | ((a: T) => string)
-
-  iconName?: GlobalIconName
-
-  actorAvatar?: {
-    actor: ActorAvatarInput
-    type: ActorAvatarType
-  }
-  collaboratorBadge?: CollaboratorStateType
-
+export interface DropdownAction<T = any, _U = any> {
+  label?: string
   description?: string
   title?: string
-  handler?: (a: T) => any
-
-  linkBuilder?: (a: T) => (string | number)[]
-  queryParamsBuilder?: (a: T) => Params
-
-  isDisplayed?: (a: T) => boolean
-
-  class?: string[]
+  iconName?: GlobalIconName
+  handler?: (entry: T) => void
   isHeader?: boolean
-
-  ownerOrModeratorPrivilege?: () => string
-
-  data?: D
+  isDisplayed?: (entry: T) => boolean
+  isDisabled?: (entry: T) => boolean
+  linkBuilder?: (entry: T) => string[]
+  queryParamsBuilder?: (entry: T) => Record<string, any>
+  class?: string[]
 }
-
-export type DropdownButtonSize = 'normal' | 'small'
-export type DropdownTheme = 'primary' | 'secondary'
-export type DropdownButtonIcon = 'more-horizontal' | 'more-vertical' | 'chevron-down'
 
 @Component({
   selector: 'my-action-dropdown',
-  styleUrls: [ './action-dropdown.component.scss' ],
-  templateUrl: './action-dropdown.component.html',
+  template: `
+    <div ngbDropdown class="d-inline-block" container="body">
+      <button type="button" class="btn btn-sm tertiary-button" ngbDropdownToggle>
+        <my-global-icon [iconName]="buttonIcon() || 'more-vertical'" style="width: 18px; height: 18px;"></my-global-icon>
+      </button>
+      <div ngbDropdownMenu>
+        @for (action of actions(); track $index) {
+          @if (!action.isDisplayed || action.isDisplayed(entry())) {
+            @if (action.isHeader) {
+              <h6 class="dropdown-header">{{ action.label }}</h6>
+            } @else {
+              <button ngbDropdownItem type="button" (click)="action.handler && action.handler(entry())">
+                @if (action.iconName) {
+                  <my-global-icon [iconName]="action.iconName" style="width: 16px; height: 16px;" class="me-2"></my-global-icon>
+                }
+                {{ action.label }}
+              </button>
+            }
+          }
+        }
+      </div>
+    </div>
+  `,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    CommonModule,
-    NgbTooltipModule,
-    NgbDropdownModule,
-    GlobalIconComponent,
-    NgbDropdownMenu,
-    RouterLink,
-    NgTemplateOutlet,
-    ActorAvatarComponent
-  ]
+  imports: [ CommonModule, NgbDropdownModule, GlobalIconComponent ]
 })
-export class ActionDropdownComponent<T, D = never> implements OnChanges {
-  readonly actions = input<DropdownAction<T, D>[] | DropdownAction<T, D>[][]>([])
-  readonly entry = input<T>(undefined)
-
-  readonly placement = input('bottom-left auto')
-  readonly container = input<null | 'body'>(undefined)
-
-  readonly buttonSize = input<DropdownButtonSize>('normal')
-  readonly buttonIcon = input<DropdownButtonIcon>('more-horizontal')
-  readonly buttonStyled = input(true, { transform: booleanAttribute })
-
-  readonly label = input<string>(undefined)
-  readonly ariaLabel = input<string>($localize`Open actions`)
-  readonly theme = input<DropdownTheme>('secondary')
-
-  readonly openChange = output<boolean>()
-
-  @ContentChild('dropdownItemExtra', { descendants: false })
-  dropdownItemExtra: TemplateRef<any>
-
-  @ContentChild('labelExtra', { descendants: false })
-  labelExtra: TemplateRef<any>
-
-  buttonClasses: Record<string, boolean> = {}
-  hasAtLeastAnIconOrAvatar = false
-
-  ngOnChanges () {
-    this.buttonClasses = {
-      'icon-only': !this.label(),
-      'peertube-button': this.buttonStyled(),
-      'peertube-button-small': this.buttonSize() === 'small',
-      'secondary-button': this.buttonStyled() && this.theme() === 'secondary',
-      'primary-button': this.buttonStyled() && this.theme() === 'primary',
-      'button-unstyle': !this.buttonStyled()
-    }
-
-    this.hasAtLeastAnIconOrAvatar = this.getActions().some(actions => actions.some(a => a.iconName || a.actorAvatar))
-  }
-
-  getActions (): DropdownAction<T, D>[][] {
-    const actions = this.actions()
-    if (actions.length !== 0 && Array.isArray(actions[0])) return actions as DropdownAction<T, D>[][]
-
-    return [ actions as DropdownAction<T, D>[] ]
-  }
-
-  getQueryParams (action: DropdownAction<T, D>, entry: T) {
-    if (action.queryParamsBuilder) return action.queryParamsBuilder(entry)
-
-    return {}
-  }
-
-  areActionsDisplayed (actions: (DropdownAction<T, D> | DropdownAction<T, D>[])[], entry: T): boolean {
-    return actions.some(a => {
-      if (Array.isArray(a)) return this.areActionsDisplayed(a, entry)
-
-      return a.isHeader !== true && (a.isDisplayed === undefined || a.isDisplayed(entry))
-    })
-  }
-
-  isBlockDisplayed (allActions: (DropdownAction<T, D> | DropdownAction<T, D>[])[], action: DropdownAction<T, D>, entry: T) {
-    // Do not display only the header
-    if (action.isHeader && !this.areActionsDisplayed(allActions, entry)) return false
-
-    return action.isDisplayed === undefined || action.isDisplayed(entry) === true
-  }
-
-  getActionLabel (action: DropdownAction<T, D>, entry: T) {
-    if (typeof action.label === 'function') return action.label(entry)
-
-    return action.label
-  }
+export class ActionDropdownComponent {
+  readonly actions = input<DropdownAction[]>([])
+  readonly entry = input<any>()
+  readonly buttonIcon = input<GlobalIconName>('more-vertical')
+  readonly buttonSize = input<string>('normal')
+  readonly buttonStyled = input<boolean>(true)
+  readonly label = input<string>('')
+  readonly placement = input<string>('bottom-right')
+  readonly theme = input<string>('tertiary')
 }

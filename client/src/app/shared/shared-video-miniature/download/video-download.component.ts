@@ -1,125 +1,67 @@
-import { NgClass, NgTemplateOutlet } from '@angular/common'
-import { ChangeDetectionStrategy, Component, ElementRef, inject, input, output, viewChild } from '@angular/core'
-import { FormsModule } from '@angular/forms'
-import { AuthService, HooksService } from '@app/core'
+import { CommonModule } from '@angular/common'
+import { booleanAttribute, ChangeDetectionStrategy, Component, inject, input, output, viewChild } from '@angular/core'
 import { GlobalIconComponent } from '@app/shared/shared-icons/global-icon.component'
+import { VideoCaption } from '@peertube/peertube-models'
+import { Video } from '@app/shared/shared-main/video/video.model'
+import { VideoDetails } from '@app/shared/shared-main/video/video-details.model'
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap'
-import { VideoCaption, VideoSource } from '@peertube/peertube-models'
-import { logger } from '@root-helpers/logger'
-import { videoDownloadRequiresFileToken } from '@root-helpers/video'
-import { of } from 'rxjs'
-import { catchError } from 'rxjs/operators'
-import { VideoDetails } from '../../shared-main/video/video-details.model'
-import { VideoFileTokenService } from '../../shared-main/video/video-file-token.service'
-import { VideoService } from '../../shared-main/video/video.service'
-import { SubtitleFilesDownloadComponent } from './subtitle-files-download.component'
-import { VideoFilesDownloadComponent } from './video-files-download.component'
-import { VideoGenerateDownloadComponent } from './video-generate-download.component'
-
-type DownloadType = 'video-generate' | 'video-files' | 'subtitle-files'
 
 @Component({
   selector: 'my-video-download',
-  templateUrl: './video-download.component.html',
-  styleUrls: [ './video-download.component.scss' ],
+  template: `
+    <ng-template #modal let-close="close">
+      <div class="modal-header">
+        <h4 class="modal-title" i18n>Download video</h4>
+        <button type="button" class="border-0 p-0" (click)="close()">
+          <my-global-icon iconName="cross"></my-global-icon>
+        </button>
+      </div>
+      <div class="modal-body">
+        @if (activeVideo) {
+          <div class="list-group">
+            @for (file of files; track file.id || $index) {
+              <a
+                class="list-group-item list-group-item-action d-flex justify-content-between align-items-center"
+                [href]="file.fileDownloadUrl || file.fileUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span>{{ file.resolution?.label || 'Video' }}</span>
+                <my-global-icon iconName="download"></my-global-icon>
+              </a>
+            }
+          </div>
+        }
+      </div>
+    </ng-template>
+  `,
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [
-    SubtitleFilesDownloadComponent,
-    VideoFilesDownloadComponent,
-    VideoGenerateDownloadComponent,
-    GlobalIconComponent,
-    FormsModule,
-    NgClass,
-    NgTemplateOutlet
-  ]
+  imports: [ CommonModule, GlobalIconComponent ]
 })
 export class VideoDownloadComponent {
   private modalService = inject(NgbModal)
-  private authService = inject(AuthService)
-  private videoService = inject(VideoService)
-  private videoFileTokenService = inject(VideoFileTokenService)
-  private hooks = inject(HooksService)
 
-  readonly modal = viewChild<ElementRef>('modal')
+  readonly videoPassword = input<string>()
+  readonly modalClosed = output<void>()
+  readonly modal = viewChild<any>('modal')
 
-  readonly videoPassword = input<string>(undefined)
+  activeVideo?: Video | VideoDetails
+  captions: VideoCaption[] = []
+  private modalRef?: NgbModalRef
 
-  readonly modalClosed = output()
-
-  video: VideoDetails
-  type: DownloadType = 'video-generate'
-
-  videoFileToken: string
-  originalVideoFile: VideoSource
-
-  loaded = false
-
-  private videoCaptions: VideoCaption[]
-  private activeModal: NgbModalRef
-
-  getCaptions () {
-    if (!this.videoCaptions) return []
-
-    return this.videoCaptions
+  get files () {
+    const v = this.activeVideo as any
+    if (!v) return []
+    if (v.files?.length) return v.files
+    const hls = v.streamingPlaylists?.[0]?.files
+    return hls || []
   }
 
-  show (video: VideoDetails, videoCaptions?: VideoCaption[]) {
-    this.loaded = false
-
-    this.videoFileToken = undefined
-    this.originalVideoFile = undefined
-
-    this.video = video
-    this.videoCaptions = videoCaptions
-
-    this.activeModal = this.modalService.open(this.modal(), { centered: true })
-
-    this.getOriginalVideoFileObs()
-      .subscribe(source => {
-        if (source?.fileDownloadUrl) {
-          this.originalVideoFile = source
-        }
-
-        if (this.originalVideoFile || videoDownloadRequiresFileToken(this.video)) {
-          this.videoFileTokenService.getVideoFileToken({ videoUUID: this.video.uuid, videoPassword: this.videoPassword() })
-            .subscribe(({ token }) => {
-              this.videoFileToken = token
-
-              this.loaded = true
-            })
-        } else {
-          this.loaded = true
-        }
-      })
-
-    this.activeModal.shown.subscribe(() => {
-      this.hooks.runAction('action:modal.video-download.shown', 'common')
-    })
-
-    this.activeModal.hidden.subscribe(() => this.modalClosed.emit())
-  }
-
-  private getOriginalVideoFileObs () {
-    if (!this.video.isLocal || !this.authService.isLoggedIn()) return of(undefined)
-
-    const user = this.authService.getUser()
-    if (!this.video.canGetOriginalFile(user)) return of(undefined)
-
-    return this.videoService.getSource(this.video.id)
-      .pipe(catchError(err => {
-        logger.error('Cannot get source file', err)
-
-        return of(undefined)
-      }))
-  }
-
-  // ---------------------------------------------------------------------------
-
-  onDownloaded () {
-    this.activeModal.close()
-  }
-
-  hasCaptions () {
-    return this.getCaptions().length !== 0
+  show (video: Video | VideoDetails, captions: VideoCaption[] = []) {
+    this.activeVideo = video
+    this.captions = captions
+    this.modalRef = this.modalService.open(this.modal(), { centered: true })
+    this.modalRef.result.finally(() => this.modalClosed.emit())
+    return this.modalRef
   }
 }

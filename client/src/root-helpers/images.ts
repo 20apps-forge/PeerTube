@@ -1,28 +1,18 @@
-import { findAppropriateImage, findAppropriateThumbnail } from '@peertube/peertube-core-utils'
-import { ThumbnailAspectRatio } from '@peertube/peertube-models'
-import { logger } from './logger'
+export function findAppropriateImageFileUrl<T extends { width?: number; fileUrl?: string; path?: string }> (
+  images: T[],
+  minWidth: number
+): string | undefined {
+  if (!images || images.length === 0) return undefined
+  const sorted = [ ...images ].sort((a, b) => (a.width || 0) - (b.width || 0))
+  const found = sorted.find(i => (i.width || 0) >= minWidth) || sorted[sorted.length - 1]
+  return found?.fileUrl || found?.path
+}
 
-export function imageToDataURL (input: File | Blob) {
-  return new Promise<string>(res => {
+export function imageToDataURL (file: File | Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
     const reader = new FileReader()
-
-    reader.onerror = err => logger.error('Cannot read input file.', err)
-    reader.onloadend = () => res(reader.result as string)
-    reader.readAsDataURL(input)
+    reader.onload = () => resolve(String(reader.result || ''))
+    reader.onerror = err => reject(err)
+    reader.readAsDataURL(file)
   })
-}
-
-export function findAppropriateThumbnailFileUrl<T extends { width: number, fileUrl: string, aspectRatio: ThumbnailAspectRatio }> (
-  images: T[],
-  width: number,
-  ratio: ThumbnailAspectRatio
-) {
-  return findAppropriateThumbnail(images, width, ratio)?.fileUrl || ''
-}
-
-export function findAppropriateImageFileUrl<T extends { width: number, fileUrl: string }> (
-  images: T[],
-  width: number
-) {
-  return findAppropriateImage(images, width)?.fileUrl || ''
 }

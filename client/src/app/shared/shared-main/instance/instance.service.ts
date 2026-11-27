@@ -1,123 +1,73 @@
 import { HttpClient } from '@angular/common/http'
-import { Injectable, inject } from '@angular/core'
-import { MarkdownService, RestExtractor, ServerService } from '@app/core'
-import { objectKeysTyped, peertubeTranslate } from '@peertube/peertube-core-utils'
+import { inject, Injectable } from '@angular/core'
 import { About } from '@peertube/peertube-models'
-import { logger } from '@root-helpers/logger'
-import { forkJoin, Observable } from 'rxjs'
-import { catchError, map, shareReplay } from 'rxjs/operators'
+import { Observable, of } from 'rxjs'
+import { catchError, shareReplay } from 'rxjs/operators'
 import { environment } from '../../../../environments/environment'
 
-export type AboutHTML = Pick<
-  About['instance'],
-  | 'terms'
-  | 'codeOfConduct'
-  | 'moderationInformation'
-  | 'administrator'
-  | 'creationReason'
-  | 'maintenanceLifetime'
-  | 'businessModel'
-  | 'hardwareInformation'
->
+export interface AboutHTML {
+  terms: string
+  codeOfConduct: string
+  moderationInformation: string
+  administrator: string
+  creationReason: string
+  maintenanceLifetime: string
+  businessModel: string
+  hardwareInformation: string
+}
 
-@Injectable()
+@Injectable({ providedIn: 'root' })
 export class InstanceService {
-  private authHttp = inject(HttpClient)
-  private restExtractor = inject(RestExtractor)
-  private markdownService = inject(MarkdownService)
-  private serverService = inject(ServerService)
+  private http = inject(HttpClient)
+  private aboutObs?: Observable<About>
 
-  static BASE_CONFIG_URL = environment.apiUrl + '/api/v1/config'
-  static BASE_SERVER_URL = environment.apiUrl + '/api/v1/server'
-
-  private aboutCache$: Observable<About> | null = null
-
-  getAboutWithCache () {
-    if (!this.aboutCache$) {
-      this.aboutCache$ = this.authHttp.get<About>(InstanceService.BASE_CONFIG_URL + '/about')
-        .pipe(
-          catchError(res => this.restExtractor.handleError(res)),
-          shareReplay(1)
-        )
-
-      setTimeout(() => {
-        this.aboutCache$ = null
-      }, 1000)
-    }
-
-    return this.aboutCache$
+  getAbout (): Observable<About> {
+    return this.http.get<About>(environment.apiUrl + '/api/v1/config/about')
   }
 
-  // ---------------------------------------------------------------------------
-
-  contactAdministrator (fromEmail: string, fromName: string, subject: string, message: string) {
-    const body = {
-      fromEmail,
-      fromName,
-      subject,
-      body: message
+  getAboutWithCache (): Observable<About> {
+    if (!this.aboutObs) {
+      this.aboutObs = this.getAbout().pipe(shareReplay(1))
     }
-
-    return this.authHttp.post(InstanceService.BASE_SERVER_URL + '/contact', body)
-      .pipe(catchError(res => this.restExtractor.handleError(res)))
+    return this.aboutObs
   }
 
-  async buildHtml (about: About) {
-    const html: AboutHTML = {
-      terms: '',
-      codeOfConduct: '',
-      moderationInformation: '',
-      administrator: '',
-      creationReason: '',
-      maintenanceLifetime: '',
-      businessModel: '',
-      hardwareInformation: ''
-    }
-
-    for (const key of objectKeysTyped(html)) {
-      html[key] = await this.markdownService.enhancedMarkdownToHTML({ markdown: about.instance[key] })
-    }
-
-    return html
+  listFollowings (options: any = {}) {
+    return this.http.get<any>(environment.apiUrl + '/api/v1/server/following', { params: options })
+      .pipe(catchError(() => of({ total: 0, data: [] })))
   }
 
-  buildTranslatedLanguages (about: About) {
-    return forkJoin([
-      this.serverService.getVideoLanguages(),
-      this.serverService.getServerLocale()
-    ]).pipe(
-      map(([ languagesArray, translations ]) => {
-        return about.instance.languages
-          .map(l => {
-            const languageObj = languagesArray.find(la => la.id === l)
-            if (!languageObj) {
-              logger.error(`Cannot find language ${l} in available languages`)
-              return ''
-            }
-
-            return peertubeTranslate(languageObj.label, translations)
-          })
-      })
-    )
+  listFollowers (options: any = {}) {
+    return this.http.get<any>(environment.apiUrl + '/api/v1/server/followers', { params: options })
+      .pipe(catchError(() => of({ total: 0, data: [] })))
   }
 
-  buildTranslatedCategories (about: About) {
-    return forkJoin([
-      this.serverService.getVideoCategories(),
-      this.serverService.getServerLocale()
-    ]).pipe(
-      map(([ categoriesArray, translations ]) => {
-        return about.instance.categories
-          .map(c => {
-            const categoryObj = categoriesArray.find(ca => ca.id === c)
-            if (!categoryObj) {
-              logger.error(`Cannot find instance category ${c} in available categories`)
-              return ''
-            }
+  contactAdministrator (fromEmailOrBody: any, fromName?: string, subject?: string, body?: string) {
+    const payload = typeof fromEmailOrBody === 'string'
+      ? { fromEmail: fromEmailOrBody, fromName, subject, body }
+      : fromEmailOrBody
+    return this.http.post(environment.apiUrl + '/api/v1/server/contact', payload)
+  }
 
-            return peertubeTranslate(categoryObj.label, translations)
-          })
-      })
-    )
+  async buildHtml (about: About): Promise<AboutHTML> {
+    const inst = about?.instance || ({} as About['instance'])
+    return {
+      terms: inst.terms || '',
+      codeOfConduct: inst.codeOfConduct || '',
+      moderationInformation: inst.moderationInformation || '',
+      administrator: inst.administrator || '',
+      creationReason: inst.creationReason || '',
+      maintenanceLifetime: inst.maintenanceLifetime || '',
+      businessModel: inst.businessModel || '',
+      hardwareInformation: inst.hardwareInformation || ''
+    }
+  }
+
+  async buildTranslatedLanguages (about: About): Promise<string[]> {
+    return about?.instance?.languages || []
+  }
+
+  async buildTranslatedCategories (about: About): Promise<string[]> {
+    return (about?.instance?.categories || []).map(c => String(c))
   }
 }

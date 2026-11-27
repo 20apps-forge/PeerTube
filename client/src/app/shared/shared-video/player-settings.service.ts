@@ -1,71 +1,47 @@
 import { HttpClient, HttpParams } from '@angular/common/http'
 import { inject, Injectable } from '@angular/core'
 import { RestExtractor } from '@app/core'
-import {
-  PlayerChannelSettings,
-  PlayerChannelSettingsUpdate,
-  PlayerVideoSettings,
-  PlayerVideoSettingsUpdate
-} from '@peertube/peertube-models'
-import { catchError } from 'rxjs'
-import { environment } from '../../../environments/environment'
-import { VideoPasswordService } from '../shared-main/video/video-password.service'
+import { environment } from 'src/environments/environment'
+import { Observable, of } from 'rxjs'
+import { catchError } from 'rxjs/operators'
 
-@Injectable()
+export interface PlayerVideoSettings {
+  theme?: string
+  showVideoTitle?: boolean
+  showAuthor?: boolean
+  showControls?: boolean
+  enableP2P?: boolean
+  peertubeLink?: boolean
+  showContextMenu?: boolean
+  [key: string]: any
+}
+
+@Injectable({ providedIn: 'root' })
 export class PlayerSettingsService {
-  static BASE_PLAYER_SETTINGS_URL = environment.apiUrl + '/api/v1/player-settings/'
-
   private authHttp = inject(HttpClient)
   private restExtractor = inject(RestExtractor)
 
-  getVideoSettings (options: {
-    videoId: string
-    videoPassword?: string
-    raw: boolean
-  }) {
-    const headers = VideoPasswordService.buildVideoPasswordHeader(options.videoPassword)
-
-    const path = PlayerSettingsService.BASE_PLAYER_SETTINGS_URL + 'videos/' + options.videoId
-
+  getVideoSettings (options: { videoId: string | number, raw?: boolean, videoPassword?: string }): Observable<PlayerVideoSettings> {
     let params = new HttpParams()
     if (options.raw) params = params.set('raw', 'true')
+    return this.authHttp.get<PlayerVideoSettings>(`${environment.apiUrl}/api/v1/videos/${options.videoId}/player-settings`, { params })
+      .pipe(catchError(() => of({})))
+  }
 
-    return this.authHttp.get<PlayerVideoSettings>(path, { params, headers })
+  updateVideoSettings (options: { videoId: string | number, settings: PlayerVideoSettings }) {
+    return this.authHttp.put(`${environment.apiUrl}/api/v1/videos/${options.videoId}/player-settings`, options.settings)
       .pipe(catchError(err => this.restExtractor.handleError(err)))
   }
 
-  updateVideoSettings (options: {
-    videoId: string
-    settings: PlayerVideoSettingsUpdate
-  }) {
-    const path = PlayerSettingsService.BASE_PLAYER_SETTINGS_URL + 'videos/' + options.videoId
-
-    return this.authHttp.put<PlayerVideoSettings>(path, options.settings)
-      .pipe(catchError(err => this.restExtractor.handleError(err)))
-  }
-
-  // ---------------------------------------------------------------------------
-
-  getChannelSettings (options: {
-    channelHandle: string
-    raw: boolean
-  }) {
-    const path = PlayerSettingsService.BASE_PLAYER_SETTINGS_URL + 'video-channels/' + options.channelHandle
-
+  getChannelSettings (options: { channelHandle: string, raw?: boolean }): Observable<PlayerVideoSettings> {
     let params = new HttpParams()
     if (options.raw) params = params.set('raw', 'true')
-
-    return this.authHttp.get<PlayerChannelSettings>(path, { params })
-      .pipe(catchError(err => this.restExtractor.handleError(err)))
+    return this.authHttp.get<PlayerVideoSettings>(`${environment.apiUrl}/api/v1/video-channels/${options.channelHandle}/player-settings`, { params })
+      .pipe(catchError(() => of({})))
   }
 
-  updateChannelSettings (options: {
-    channelHandle: string
-    settings: PlayerChannelSettingsUpdate
-  }) {
-    const path = PlayerSettingsService.BASE_PLAYER_SETTINGS_URL + 'video-channels/' + options.channelHandle
-
-    return this.authHttp.put<PlayerChannelSettings>(path, options.settings)
+  updateChannelSettings (options: { channelHandle: string, settings: PlayerVideoSettings }) {
+    return this.authHttp.put(`${environment.apiUrl}/api/v1/video-channels/${options.channelHandle}/player-settings`, options.settings)
       .pipe(catchError(err => this.restExtractor.handleError(err)))
   }
 }

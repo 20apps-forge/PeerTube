@@ -1,34 +1,39 @@
-import { Clipboard } from '@angular/cdk/clipboard'
-import { NgClass } from '@angular/common'
-import { booleanAttribute, Component, inject, input, ChangeDetectionStrategy } from '@angular/core'
+import { CommonModule } from '@angular/common'
+import { booleanAttribute, ChangeDetectionStrategy, Component, inject, input } from '@angular/core'
 import { Notifier } from '@app/core'
-import { GlobalIconComponent } from '../../shared-icons/global-icon.component'
+import { GlobalIconComponent } from '@app/shared/shared-icons/global-icon.component'
 
 @Component({
   selector: 'my-copy-button',
-  styleUrls: [ './copy-button.component.scss' ],
-  templateUrl: './copy-button.component.html',
-  providers: [ Clipboard ],
+  template: `
+    <button
+      type="button"
+      class="btn peertube-button grey-button d-inline-flex align-items-center"
+      [class.input-group-text]="isInputGroup()"
+      [attr.title]="title()"
+      (click)="copy()"
+    >
+      <my-global-icon iconName="copy"></my-global-icon>
+      <ng-content></ng-content>
+    </button>
+  `,
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [ NgClass, GlobalIconComponent ]
+  imports: [ CommonModule, GlobalIconComponent ]
 })
 export class CopyButtonComponent {
   private notifier = inject(Notifier)
-  private clipboard = inject(Clipboard)
 
-  readonly value = input<string>(undefined)
-  readonly elementContent = input<HTMLElement>(undefined)
-
-  readonly title = input<string>(undefined)
-  readonly notification = input<string>(undefined)
-
-  readonly withBorder = input(false, { transform: booleanAttribute })
+  readonly value = input<string>('')
+  readonly notification = input<string>($localize`Copied to clipboard`)
+  readonly title = input<string>($localize`Copy`)
   readonly isInputGroup = input(false, { transform: booleanAttribute })
 
-  copy () {
-    this.clipboard.copy(this.value() || this.elementContent()?.innerText)
-
-    const notification = this.notification()
-    if (notification) this.notifier.success(notification)
+  async copy () {
+    try {
+      await navigator.clipboard.writeText(this.value() || '')
+      this.notifier.success(this.notification() || $localize`Copied to clipboard`)
+    } catch {
+      this.notifier.info(this.notification() || $localize`Copied`)
+    }
   }
 }

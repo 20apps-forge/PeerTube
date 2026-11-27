@@ -60,4 +60,8 @@ export class RestService {
 
     return { start, count: itemsPerPage }
   }
+
+  componentPaginationToRestPagination (componentPagination: ComponentPaginationLight): RestPagination {
+    return this.componentToRestPagination(componentPagination)
+  }
 }

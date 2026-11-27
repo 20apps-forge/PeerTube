@@ -1,47 +1,65 @@
-import { getBackendHost } from '@app/helpers'
-import { ActorImage, Actor as ServerActor } from '@peertube/peertube-models'
+import { ActorImage, Actor as ActorServerModel, BlockStatus } from '@peertube/peertube-models'
 
-export abstract class Actor implements ServerActor {
+export class Actor implements ActorServerModel {
   id: number
   name: string
-
-  host: string
+  displayName: string
   url: string
-
-  followingCount: number
-  followersCount: number
-
-  createdAt: Date | string
-
+  host: string
   avatars: ActorImage[]
+  avatar?: ActorImage
+  followersCount?: number
+  followingCount?: number
+  hostRedundancyAllowed?: boolean
+  mutedByInstance?: boolean
+  mutedServerByInstance?: boolean
+  createdAt?: string | Date
+  updatedAt?: string | Date
 
-  isLocal: boolean
-
-  static CREATE_BY_STRING (accountName: string, host: string, forceHostname = false) {
-    const thisHost = getBackendHost()
-
-    if (host.trim() === thisHost && !forceHostname) return accountName
-
-    return accountName + '@' + host
+  static IS_LOCAL (host: string): boolean {
+    if (!host) return true
+    if (typeof window !== 'undefined') return host === window.location.host
+    return false
   }
 
-  static IS_LOCAL (host: string) {
-    const thisHost = getBackendHost()
-
-    return host.trim() === thisHost
+  static CREATE_BY_STRING (displayName: string, nameWithHost: string): string {
+    return displayName ? `${displayName} (${nameWithHost})` : nameWithHost
   }
 
-  protected constructor (hash: Partial<ServerActor>) {
-    this.id = hash.id
-    this.url = hash.url ?? ''
-    this.name = hash.name ?? ''
-    this.host = hash.host ?? ''
-    this.followingCount = hash.followingCount
-    this.followersCount = hash.followersCount
+  get nameWithHost (): string {
+    return this.host ? `${this.name}@${this.host}` : this.name
+  }
 
-    if (hash.createdAt) this.createdAt = new Date(hash.createdAt.toString())
+  get nameWithHostForced (): string {
+    const h = this.host || (typeof window !== 'undefined' ? window.location.host : 'localhost')
+    return `${this.name}@${h}`
+  }
 
-    this.avatars = hash.avatars || []
-    this.isLocal = Actor.IS_LOCAL(this.host)
+  constructor (hash: Partial<ActorServerModel> = {}) {
+    Object.assign(this, hash)
+    this.avatars = hash.avatars || (hash.avatar ? [ hash.avatar ] : [])
+  }
+
+  updateAvatar (newAvatars: ActorImage[]) {
+    this.avatars = newAvatars
+    this.avatar = newAvatars[0]
+  }
+
+  resetAvatar () {
+    this.avatars = []
+    this.avatar = undefined
+  }
+
+  updateBlockStatus (status: BlockStatus | { mutedByInstance?: boolean; mutedServerByInstance?: boolean }) {
+    if ('mutedByInstance' in status && status.mutedByInstance !== undefined) this.mutedByInstance = status.mutedByInstance
+    if ('mutedServerByInstance' in status && status.mutedServerByInstance !== undefined) this.mutedServerByInstance = status.mutedServerByInstance
+    if ('accounts' in status && status.accounts) {
+      const entry = status.accounts[this.nameWithHost] || status.accounts[this.name]
+      if (entry) this.mutedByInstance = entry.blockedByServer || entry.blockedByUser
+    }
+    if ('hosts' in status && status.hosts && this.host) {
+      const h = status.hosts[this.host]
+      if (h) this.mutedServerByInstance = h.blockedByServer || h.blockedByUser
+    }
   }
 }

@@ -71,6 +71,8 @@ export type AdvancedFilterDef<ServiceParameters extends Record<string, any> = an
   | TagsFilterDef<ServiceParameters>
   | TextFilterDef<ServiceParameters>
 
+export type AdvancedInputFilter = any
+
 export function parseQueryParamsToAdvancedFilters<ServiceParameters extends Record<string, any>> (
   inputFilters: AdvancedFilterDef<ServiceParameters>[],
   queryParams: Record<string, any>,

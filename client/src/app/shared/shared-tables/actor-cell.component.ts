@@ -1,55 +1,42 @@
-import { booleanAttribute, Component, inject, input, OnInit, ChangeDetectionStrategy } from '@angular/core'
-import { RouterModule } from '@angular/router'
-import { AuthService } from '@app/core'
-import { ActorAvatarComponent, ActorAvatarInput } from '../shared-actor-image/actor-avatar.component'
-import { GlobalIconComponent } from '../shared-icons/global-icon.component'
-import { CollaboratorStateComponent } from '../shared-main/channel/collaborator-state.component'
+import { CommonModule } from '@angular/common'
+import { booleanAttribute, ChangeDetectionStrategy, Component, input } from '@angular/core'
+import { RouterLink } from '@angular/router'
+import { ActorAvatarComponent } from '@app/shared/shared-actor-image/actor-avatar.component'
+import { Actor } from '@app/shared/shared-main/account/actor.model'
 
 @Component({
   selector: 'my-actor-cell',
-  templateUrl: './actor-cell.component.html',
-  styleUrls: [ './actor-cell.component.scss' ],
-  changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [
-    RouterModule,
-    CollaboratorStateComponent,
-    ActorAvatarComponent,
-    GlobalIconComponent
-  ]
-})
-export class ActorCellComponent implements OnInit {
-  private authService = inject(AuthService)
-
-  actor = input.required<ActorAvatarInput & { id: number, displayName: string }>()
-  actorType = input.required<'channel' | 'account'>()
-  displayAvatar = input(true, { transform: booleanAttribute })
-  displayUsername = input(true, { transform: booleanAttribute })
-  target = input<'_blank' | ''>('')
-
-  routerLink: string[]
-  linkTitle: string
-
-  ngOnInit (): void {
-    if (this.actorType() === 'channel') {
-      this.routerLink = [ '/c', this.actor().name ]
-      this.linkTitle = $localize`Go to the channel page of ${this.actor().displayName}`
-    } else {
-      this.routerLink = [ '/a', this.actor().name ]
-      this.linkTitle = $localize`Go to the account page of ${this.actor().displayName}`
+  template: `
+    @if (actor()) {
+      <div class="d-flex align-items-center gap-2">
+        @if (displayAvatar()) {
+          <my-actor-avatar [actor]="actor()" [actorType]="actorType()" size="30"></my-actor-avatar>
+        }
+        <div>
+          <a [routerLink]="actorLink" [attr.target]="target()" class="fw-medium">
+            {{ actor().displayName || actor().name }}
+          </a>
+          @if (displayUsername()) {
+            <div class="text-muted small">&#64;{{ actor().nameWithHost || actor().name }}</div>
+          }
+        </div>
+      </div>
     }
-  }
+  `,
+  changeDetection: ChangeDetectionStrategy.Eager,
+  imports: [ CommonModule, RouterLink, ActorAvatarComponent ]
+})
+export class ActorCellComponent {
+  readonly actor = input<Actor>()
+  readonly actorType = input<'account' | 'channel'>('account')
+  readonly displayAvatar = input(false, { transform: booleanAttribute })
+  readonly displayUsername = input(false, { transform: booleanAttribute })
+  readonly target = input<string>()
 
-  isEditorOfChannel (): boolean {
-    if (this.actorType() !== 'channel') return false
-
-    const user = this.authService.getUser()
-    return user.isCollaboratingToChannels() && user.isEditorOfChannel(this.actor())
-  }
-
-  isOwnerOfChannel (): boolean {
-    if (this.actorType() !== 'channel') return false
-
-    const user = this.authService.getUser()
-    return user.isCollaboratingToChannels() && user.isOwnerOfChannel(this.actor())
+  get actorLink () {
+    const a = this.actor()
+    if (!a) return [ '/' ]
+    const prefix = this.actorType() === 'channel' ? '/c' : '/a'
+    return [ prefix, a.nameWithHost || a.name ]
   }
 }

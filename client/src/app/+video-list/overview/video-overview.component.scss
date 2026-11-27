@@ -17,10 +17,17 @@ my-button {
 
 .section-title {
   @include font-size(1.5rem);
-  @include margin-bottom(2rem);
+  @include margin-bottom(0.25rem);
+  font-weight: $font-semibold;
 }
 
 .margin-content.videos-margin-content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.section.videos {
   @include grid-videos-miniature-layout-with-margins($rows-limit: 2);
 }
 

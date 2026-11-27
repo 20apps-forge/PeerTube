@@ -1,63 +1,34 @@
-import { CommonModule } from '@angular/common'
-import { Component, inject, input, ChangeDetectionStrategy } from '@angular/core'
-import { FormsModule, ReactiveFormsModule } from '@angular/forms'
-import { DomSanitizer } from '@angular/platform-browser'
-import { RouterModule } from '@angular/router'
-import { NgbTooltipModule } from '@ng-bootstrap/ng-bootstrap'
-import { GlobalIconComponent, GlobalIconName } from '../../shared-icons/global-icon.component'
-import { UnavailableMenuEntryComponent } from './unavailable-menu-entry.component'
+import { ChangeDetectionStrategy, Component, input } from '@angular/core'
+import { RouterLink, RouterLinkActive } from '@angular/router'
 
-type LateralMenuLinkEntry = {
-  type: 'link'
+export type LateralMenuConfig = any
+
+export interface LateralMenuEntry {
   label: string
-  routerLink: string
-  routerLinkActiveOptions?: { exact: boolean }
-
-  icon?: GlobalIconName
-
-  isDisplayed?: () => boolean
-  unavailableText?: () => string
-}
-
-export type LateralMenuConfig = {
-  title: string
-
-  entries: ({ type: 'separator' } | LateralMenuLinkEntry)[]
+  routerLink: string | any[]
+  iconName?: string
+  queryParams?: Record<string, any>
+  [key: string]: any
 }
 
 @Component({
   selector: 'my-lateral-menu',
-  styleUrls: [ './lateral-menu.component.scss' ],
-  templateUrl: './lateral-menu.component.html',
-  changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [
-    CommonModule,
-    RouterModule,
-    FormsModule,
-    ReactiveFormsModule,
-    NgbTooltipModule,
-    GlobalIconComponent,
-    UnavailableMenuEntryComponent,
-    GlobalIconComponent
-  ]
+  template: `
+    <div class="list-group mb-3">
+      @for (entry of entries(); track entry.label) {
+        <a
+          [routerLink]="entry.routerLink"
+          routerLinkActive="active"
+          class="list-group-item list-group-item-action"
+        >{{ entry.label }}</a>
+      }
+    </div>
+  `,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [ RouterLink, RouterLinkActive ]
 })
 export class LateralMenuComponent {
-  private domSanitizer = inject(DomSanitizer)
-
-  config = input.required<LateralMenuConfig>()
-  globalQueryParams = input<Record<string, any>>()
-
-  lateralMenuBackground = this.domSanitizer.bypassSecurityTrustHtml(require('./lateral-menu-background.svg'))
-
-  isDisplayed (entry: LateralMenuLinkEntry) {
-    if (!entry.isDisplayed) return true
-
-    return entry.isDisplayed()
-  }
-
-  isUnavailable (entry: LateralMenuLinkEntry) {
-    if (!entry.unavailableText) return false
-
-    return !!entry.unavailableText()
-  }
+  readonly entries = input<LateralMenuEntry[]>([])
+  readonly config = input<LateralMenuConfig>()
+  readonly globalQueryParams = input<Record<string, any>>()
 }

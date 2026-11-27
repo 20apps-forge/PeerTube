@@ -1,19 +1,18 @@
-import { booleanAttribute, Component, inject, input, ChangeDetectionStrategy } from '@angular/core'
-import { ServerService } from '@app/core'
+import { CommonModule } from '@angular/common'
+import { booleanAttribute, ChangeDetectionStrategy, Component, input } from '@angular/core'
 
 @Component({
   selector: 'my-signup-label',
-  templateUrl: './signup-label.component.html',
+  template: `
+    @if (requiresApproval()) {
+      <span i18n>Request an account</span>
+    } @else {
+      <span i18n>Create an account</span>
+    }
+  `,
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: []
+  imports: [ CommonModule ]
 })
 export class SignupLabelComponent {
-  private server = inject(ServerService)
-
-  readonly requiresApproval = input<boolean, unknown>(undefined, { transform: booleanAttribute })
-  readonly withInstanceName = input(false, { transform: booleanAttribute })
-
-  get instanceName () {
-    return this.server.getHTMLConfig().instance.name
-  }
+  readonly requiresApproval = input(false, { transform: booleanAttribute })
 }

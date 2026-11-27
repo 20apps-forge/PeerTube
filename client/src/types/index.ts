@@ -1,6 +1,9 @@
-export * from './client-script.model'
-export * from './server-error.model'
-export * from './link.type'
-export * from './register-client-option.model'
-export * from './select-options-item.model'
-export * from './select-radio-item.model'
+export type LinkType = 'internal' | 'external' | 'lazy-load'
+
+export type { SelectChannelItem, SelectOptionsGroup, SelectOptionsItem } from './select-options-item.model'
+
+export interface SelectRadioItem {
+  id: any
+  label: string
+  description?: string
+}

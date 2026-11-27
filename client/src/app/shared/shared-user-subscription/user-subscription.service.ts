@@ -1,207 +1,95 @@
 import { HttpClient, HttpParams } from '@angular/common/http'
 import { inject, Injectable } from '@angular/core'
-import { ComponentPaginationLight, RestExtractor, RestService } from '@app/core'
-import { buildBulkObservable } from '@app/helpers'
-import { ActorFollow, ResultList, VideoChannel as VideoChannelServer, VideoSortField } from '@peertube/peertube-models'
-import debug from 'debug'
-import { merge, Observable, of, ReplaySubject, Subject } from 'rxjs'
-import { catchError, filter, map, switchMap, tap } from 'rxjs/operators'
-import { environment } from '../../../environments/environment'
-import { VideoChannel } from '../shared-main/channel/video-channel.model'
-import { VideoChannelService } from '../shared-main/channel/video-channel.service'
-import { Video } from '../shared-main/video/video.model'
-import { VideoService } from '../shared-main/video/video.service'
+import { ComponentPagination, ComponentPaginationLight, RestExtractor, RestPagination, RestService } from '@app/core'
+import { Account } from '@app/shared/shared-main/account/account.model'
+import { VideoChannel } from '@app/shared/shared-main/channel/video-channel.model'
+import { Video } from '@app/shared/shared-main/video/video.model'
+import { environment } from 'src/environments/environment'
+import { ActorFollow, ResultList, Video as VideoServer, VideoChannel as VideoChannelServer } from '@peertube/peertube-models'
+import { SortMeta } from 'primeng/api'
+import { Observable, of } from 'rxjs'
+import { catchError, map } from 'rxjs/operators'
 
-const debugLogger = debug('peertube:subscriptions:UserSubscriptionService')
-
-type SubscriptionExistResult = { [uri: string]: boolean }
-type SubscriptionExistResultObservable = { [uri: string]: Observable<boolean> }
-
-@Injectable()
+@Injectable({ providedIn: 'root' })
 export class UserSubscriptionService {
+  static BASE_USER_SUBSCRIPTIONS_URL = environment.apiUrl + '/api/v1/users/me/subscriptions'
+
   private authHttp = inject(HttpClient)
   private restExtractor = inject(RestExtractor)
-  private videoService = inject(VideoService)
   private restService = inject(RestService)
 
-  static BASE_USER_SUBSCRIPTIONS_URL = environment.apiUrl + '/api/v1/users/me/subscriptions'
-  static BASE_VIDEO_CHANNELS_URL = environment.apiUrl + '/api/v1/video-channels'
-  static BASE_ACCOUNTS_URL = environment.apiUrl + '/api/v1/accounts'
-
-  // Use a replay subject because we "next" a value before subscribing
-  private existsSubject = new ReplaySubject<string>(1)
-  private readonly existsObservable: Observable<SubscriptionExistResult>
-
-  private myAccountSubscriptionCache: SubscriptionExistResult = {}
-  private myAccountSubscriptionCacheObservable: SubscriptionExistResultObservable = {}
-  private myAccountSubscriptionCacheSubject = new Subject<SubscriptionExistResult>()
-
-  constructor () {
-    this.existsObservable = merge(
-      buildBulkObservable({
-        time: 200,
-        notifierObservable: this.existsSubject,
-        bulkGet: this.doSubscriptionsExist.bind(this)
-      }).pipe(map(r => r.response)),
-      this.myAccountSubscriptionCacheSubject
-    )
-  }
-
-  listFollowers (parameters: {
-    pagination: ComponentPaginationLight
-    nameWithHost: string
-    search?: string
-    channel?: string
-  }) {
-    const { pagination, nameWithHost, search, channel } = parameters
-
-    let params = new HttpParams()
-    params = this.restService.addRestGetParams(params, this.restService.componentToRestPagination(pagination), '-createdAt')
-
-    if (search) params = params.append('search', search)
-
-    const url = channel
-      ? `${UserSubscriptionService.BASE_VIDEO_CHANNELS_URL}/${channel}/followers`
-      : `${UserSubscriptionService.BASE_ACCOUNTS_URL}/${nameWithHost}/followers`
-
-    return this.authHttp
-      .get<ResultList<ActorFollow>>(url, { params })
-      .pipe(
-        catchError(err => this.restExtractor.handleError(err))
-      )
-  }
-
-  getUserSubscriptionVideos (parameters: {
+  getUserSubscriptionVideos (options: {
     videoPagination: ComponentPaginationLight
-    sort: VideoSortField
     skipCount?: boolean
+    [key: string]: any
   }): Observable<ResultList<Video>> {
-    const { videoPagination, sort, skipCount } = parameters
-    const pagination = this.restService.componentToRestPagination(videoPagination)
+    const apiPagination = this.restService.componentToRestPagination(options.videoPagination)
+    let params = this.restService.addRestGetParams(new HttpParams(), apiPagination, options.sort || '-publishedAt')
+    if (options.skipCount) params = params.set('skipCount', 'true')
 
-    let params = new HttpParams()
-    params = this.restService.addRestGetParams(params, pagination, sort)
-
-    if (skipCount) params = params.set('skipCount', skipCount + '')
-
-    return this.authHttp
-      .get<ResultList<Video>>(UserSubscriptionService.BASE_USER_SUBSCRIPTIONS_URL + '/videos', { params })
+    return this.authHttp.get<ResultList<VideoServer>>(UserSubscriptionService.BASE_USER_SUBSCRIPTIONS_URL + '/videos', { params })
       .pipe(
-        switchMap(res => this.videoService.extractVideos(res)),
-        catchError(err => this.restExtractor.handleError(err))
+        map(res => ({
+          total: res.total,
+          data: (res.data || []).map(v => new Video(v))
+        })),
+        catchError(() => of({ total: 0, data: [] }))
       )
   }
 
-  /**
-   * Subscription part
-   */
-
-  deleteSubscription (nameWithHost: string) {
-    const url = UserSubscriptionService.BASE_USER_SUBSCRIPTIONS_URL + '/' + nameWithHost
-
-    return this.authHttp.delete(url)
-      .pipe(
-        tap(() => {
-          this.myAccountSubscriptionCache[nameWithHost] = false
-
-          this.myAccountSubscriptionCacheSubject.next(this.myAccountSubscriptionCache)
-        }),
-        catchError(err => this.restExtractor.handleError(err))
-      )
-  }
-
-  addSubscription (nameWithHost: string) {
-    const url = UserSubscriptionService.BASE_USER_SUBSCRIPTIONS_URL
-
-    const body = { uri: nameWithHost }
-    return this.authHttp.post(url, body)
-      .pipe(
-        tap(() => {
-          this.myAccountSubscriptionCache[nameWithHost] = true
-
-          this.myAccountSubscriptionCacheSubject.next(this.myAccountSubscriptionCache)
-        }),
-        catchError(err => this.restExtractor.handleError(err))
-      )
-  }
-
-  listSubscriptions (parameters: {
-    pagination: ComponentPaginationLight
-    search: string
+  listSubscriptions (options: {
+    pagination: any
+    search?: string
+    sort?: SortMeta | string
   }): Observable<ResultList<VideoChannel>> {
-    const { pagination, search } = parameters
-    const url = UserSubscriptionService.BASE_USER_SUBSCRIPTIONS_URL
+    const apiPagination = options.pagination?.currentPage !== undefined
+      ? this.restService.componentToRestPagination(options.pagination)
+      : (options.pagination as RestPagination)
+    let params = this.restService.addRestGetParams(new HttpParams(), apiPagination, options.sort || '-createdAt')
+    if (options.search) params = params.set('search', options.search)
 
-    const restPagination = this.restService.componentToRestPagination(pagination)
+    return this.authHttp.get<ResultList<VideoChannelServer>>(UserSubscriptionService.BASE_USER_SUBSCRIPTIONS_URL, { params })
+      .pipe(
+        map(res => ({
+          total: res.total,
+          data: (res.data || []).map(c => new VideoChannel(c))
+        })),
+        catchError(() => of({ total: 0, data: [] }))
+      )
+  }
 
+  listFollowers (options: {
+    pagination: ComponentPagination | RestPagination
+    sort?: SortMeta | string
+    actorType?: string
+    search?: string
+    nameWithHost?: string
+    channel?: string
+  }): Observable<ResultList<ActorFollow>> {
+    const apiPagination = 'currentPage' in options.pagination
+      ? this.restService.componentToRestPagination(options.pagination)
+      : options.pagination
+    const params = this.restService.addRestGetParams(new HttpParams(), apiPagination, options.sort || '-createdAt')
+    return this.authHttp.get<ResultList<ActorFollow>>(environment.apiUrl + '/api/v1/users/me/followers', { params })
+      .pipe(catchError(() => of({ total: 0, data: [] })))
+  }
+
+  doesUserFollowChannels (uris: string[]): Observable<Record<string, boolean>> {
+    if (!uris || uris.length === 0) return of({})
     let params = new HttpParams()
-    params = this.restService.addRestGetParams(params, restPagination)
-    if (search) params = params.append('search', search)
+    for (const uri of uris) params = params.append('uris', uri)
 
-    return this.authHttp.get<ResultList<VideoChannelServer>>(url, { params })
-      .pipe(
-        map(res => VideoChannelService.extractVideoChannels(res)),
-        catchError(err => this.restExtractor.handleError(err))
-      )
+    return this.authHttp.get<Record<string, boolean>>(UserSubscriptionService.BASE_USER_SUBSCRIPTIONS_URL + '/exist', { params })
+      .pipe(catchError(() => of({})))
   }
 
-  /**
-   * SubscriptionExist part
-   */
-
-  listenToMyAccountSubscriptionCacheSubject () {
-    return this.myAccountSubscriptionCacheSubject.asObservable()
+  addSubscription (uri: string) {
+    return this.authHttp.post(UserSubscriptionService.BASE_USER_SUBSCRIPTIONS_URL, { uri })
+      .pipe(catchError(err => this.restExtractor.handleError(err)))
   }
 
-  listenToSubscriptionCacheChange (nameWithHost: string) {
-    if (nameWithHost in this.myAccountSubscriptionCacheObservable) {
-      return this.myAccountSubscriptionCacheObservable[nameWithHost]
-    }
-
-    const obs = this.existsObservable
-      .pipe(
-        filter(existsResult => existsResult[nameWithHost] !== undefined),
-        map(existsResult => existsResult[nameWithHost])
-      )
-
-    this.myAccountSubscriptionCacheObservable[nameWithHost] = obs
-    return obs
-  }
-
-  doesSubscriptionExist (nameWithHost: string) {
-    debugLogger('Running subscription check for ' + nameWithHost)
-
-    if (nameWithHost in this.myAccountSubscriptionCache) {
-      debugLogger('Found cache for ' + nameWithHost)
-
-      return of(this.myAccountSubscriptionCache[nameWithHost])
-    }
-
-    this.existsSubject.next(nameWithHost)
-
-    debugLogger('Fetching from network for ' + nameWithHost)
-    return this.existsObservable.pipe(
-      filter(existsResult => existsResult[nameWithHost] !== undefined),
-      map(existsResult => existsResult[nameWithHost]),
-      tap(result => this.myAccountSubscriptionCache[nameWithHost] = result)
-    )
-  }
-
-  private doSubscriptionsExist (uris: string[]): Observable<SubscriptionExistResult> {
-    const url = UserSubscriptionService.BASE_USER_SUBSCRIPTIONS_URL + '/exist'
-    let params = new HttpParams()
-
-    params = this.restService.addObjectParams(params, { uris })
-
-    return this.authHttp.get<SubscriptionExistResult>(url, { params })
-      .pipe(
-        tap(res => {
-          this.myAccountSubscriptionCache = {
-            ...this.myAccountSubscriptionCache,
-            ...res
-          }
-        }),
-        catchError(err => this.restExtractor.handleError(err))
-      )
+  deleteSubscription (uri: string) {
+    return this.authHttp.delete(UserSubscriptionService.BASE_USER_SUBSCRIPTIONS_URL + '/' + encodeURIComponent(uri))
+      .pipe(catchError(err => this.restExtractor.handleError(err)))
   }
 }

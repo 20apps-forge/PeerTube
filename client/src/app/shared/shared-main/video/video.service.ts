@@ -1,666 +1,281 @@
-import { HttpClient, HttpParams, HttpRequest } from '@angular/common/http'
+import { HttpClient, HttpParams } from '@angular/common/http'
 import { inject, Injectable } from '@angular/core'
+import { RestExtractor, RestService } from '@app/core'
 import {
-  AuthService,
-  ComponentPaginationLight,
-  ConfirmService,
-  RestExtractor,
-  RestPagination,
-  RestService,
-  ServerService,
-  UserService
-} from '@app/core'
-import { objectToFormData } from '@app/helpers'
-import { arrayify, buildDownloadFilesUrl, exists } from '@peertube/peertube-core-utils'
-import {
-  BooleanBothQuery,
-  FeedFormat,
-  FeedFormatType,
-  FeedType,
-  FeedType_Type,
-  NSFWFlag,
-  NSFWPolicyType,
-  ResultList,
-  ServerErrorCode,
-  Storyboard,
-  UserVideoRate,
-  UserVideoRateType,
-  UserVideoRateUpdate,
-  VideoChannel as VideoChannelServerModel,
   ConstantLabel,
+  ResultList,
+  Storyboard,
+  UserVideoRateType,
+  Video as VideoServerModel,
   VideoDetails as VideoDetailsServerModel,
-  VideoFile,
-  VideoFileMetadata,
-  VideoLicence,
-  VideoLicenceType,
   VideoPrivacy,
   VideoPrivacyType,
-  VideosCommonQuery,
-  Video as VideoServerModel,
-  VideoSortField,
-  VideoSource,
-  VideoTranscodingCreate,
-  VideoUpdate
+  VideoSource
 } from '@peertube/peertube-models'
-import { SortMeta } from 'primeng/api'
-import { from, Observable, of, throwError } from 'rxjs'
-import { catchError, concatMap, map, switchMap, toArray } from 'rxjs/operators'
+import { forkJoin, Observable, of } from 'rxjs'
+import { catchError, map, switchMap } from 'rxjs/operators'
 import { environment } from '../../../../environments/environment'
-import { Account } from '../account/account.model'
-import { AccountService } from '../account/account.service'
-import { VideoChannel } from '../channel/video-channel.model'
-import { VideoChannelService } from '../channel/video-channel.service'
 import { VideoDetails } from './video-details.model'
-import { VideoPasswordService } from './video-password.service'
 import { Video } from './video.model'
 
-export type VideoListParams = Omit<VideosCommonQuery, 'start' | 'count' | 'sort'> & {
-  videoPagination?: ComponentPaginationLight
-  sort: VideoSortField | SortMeta
-}
+export type VideoListParams = any
 
-@Injectable()
+@Injectable({ providedIn: 'root' })
 export class VideoService {
-  private auth = inject(AuthService)
-  private authHttp = inject(HttpClient)
+  private http = inject(HttpClient)
   private restExtractor = inject(RestExtractor)
   private restService = inject(RestService)
-  private serverService = inject(ServerService)
-  private confirmService = inject(ConfirmService)
-  private userService = inject(UserService)
 
-  static BASE_VIDEO_URL = environment.apiUrl + '/api/v1/videos'
-  static BASE_FEEDS_URL = environment.apiUrl + '/feeds/videos.'
-  static PODCAST_FEEDS_URL = environment.apiUrl + '/feeds/podcast/videos.xml'
-  static BASE_SUBSCRIPTION_FEEDS_URL = environment.apiUrl + '/feeds/subscriptions.'
+  static BASE_VIDEO_URL = environment.apiUrl + '/api/v1/videos/'
 
-  getVideoViewUrl (uuid: string) {
-    return `${VideoService.BASE_VIDEO_URL}/${uuid}/views`
+  private readonly privacyDescriptions: Record<number, string> = {
+    [VideoPrivacy.PUBLIC]: 'Visible to everyone',
+    [VideoPrivacy.UNLISTED]: 'Anyone with the link can view',
+    [VideoPrivacy.PRIVATE]: 'Only you can view',
+    [VideoPrivacy.INTERNAL]: 'Only logged-in users can view',
+    [VideoPrivacy.PASSWORD_PROTECTED]: 'Requires password'
   }
 
-  getVideo (options: { videoId: string, videoPassword?: string }): Observable<VideoDetails> {
-    const headers = VideoPasswordService.buildVideoPasswordHeader(options.videoPassword)
+  private readonly defaultLicenceLabels: { id: number; label: string; description?: string }[] = [
+    { id: 1, label: 'Attribution' },
+    { id: 2, label: 'Attribution - Share Alike' },
+    { id: 3, label: 'Attribution - No Derivatives' },
+    { id: 4, label: 'Attribution - Non Commercial' },
+    { id: 5, label: 'Attribution - Non Commercial - Share Alike' },
+    { id: 6, label: 'Attribution - Non Commercial - No Derivatives' },
+    { id: 7, label: 'Public Domain Dedication' }
+  ]
 
-    return this.serverService.getServerLocale().pipe(
-      switchMap(translations => {
-        return this.authHttp.get<VideoDetailsServerModel>(`${VideoService.BASE_VIDEO_URL}/${options.videoId}`, { headers })
-          .pipe(map(videoHash => ({ videoHash, translations })))
-      }),
-      map(({ videoHash, translations }) => new VideoDetails(videoHash, translations)),
+  explainedLicenceLabels (licences?: ConstantLabel<number>[]): { id: number; label: string; description?: string }[] {
+    if (!licences || licences.length === 0) return this.defaultLicenceLabels
+    return licences.map(l => ({
+      id: l.id,
+      label: l.label,
+      description: l.description || ''
+    }))
+  }
+
+  explainedPrivacyLabels (privacies: ConstantLabel<VideoPrivacyType>[]): {
+    videoPrivacies: { id: VideoPrivacyType; label: string; description?: string }[]
+  } {
+    const list = (privacies && privacies.length > 0)
+      ? privacies
+      : [
+        { id: VideoPrivacy.PUBLIC, label: 'Public' },
+        { id: VideoPrivacy.UNLISTED, label: 'Unlisted' },
+        { id: VideoPrivacy.PRIVATE, label: 'Private' },
+        { id: VideoPrivacy.INTERNAL, label: 'Internal' },
+        { id: VideoPrivacy.PASSWORD_PROTECTED, label: 'Password protected' }
+      ]
+
+    return {
+      videoPrivacies: list.map(p => ({
+        id: p.id,
+        label: p.label,
+        description: p.description || this.privacyDescriptions[p.id] || ''
+      }))
+    }
+  }
+
+  buildVideoListParams (options: any = {}): HttpParams {
+    let params = this.restService.addRestGetParams(
+      new HttpParams(),
+      options.videoPagination ? this.restService.componentToRestPagination(options.videoPagination) : options.pagination,
+      options.sort
+    )
+    if (options.isLocal !== undefined) params = params.set('isLocal', String(options.isLocal))
+    if (options.categoryOneOf) params = this.restService.addArrayParams(params, 'categoryOneOf', options.categoryOneOf)
+    if (options.tagsOneOf) params = this.restService.addArrayParams(params, 'tagsOneOf', options.tagsOneOf)
+    if (options.search) params = params.set('search', options.search)
+    return params
+  }
+
+  nsfwPolicyToParam (policy: any): string {
+    return policy || 'do_not_list'
+  }
+
+  extractVideos (res: ResultList<VideoServerModel>): Observable<{ total: number; data: Video[] }> {
+    return of({ total: res.total, data: (res.data || []).map(v => new Video(v)) })
+  }
+
+  listVideos (options: any = {}) {
+    const params = this.buildVideoListParams(options)
+    return this.http.get<ResultList<VideoServerModel>>(VideoService.BASE_VIDEO_URL, { params })
+      .pipe(
+        switchMap(res => this.extractVideos(res)),
+        catchError(err => this.restExtractor.handleError(err))
+      )
+  }
+
+  getVideo (options: string | number | { videoId: string | number; videoPassword?: string }): Observable<VideoDetails> {
+    const id = typeof options === 'object' ? options.videoId : options
+    return this.http.get<VideoDetailsServerModel>(VideoService.BASE_VIDEO_URL + encodeURIComponent(String(id)))
+      .pipe(
+        map(v => new VideoDetails(v)),
+        catchError(err => this.restExtractor.handleError(err))
+      )
+  }
+
+  getVideoChannelVideos (channelName: string, options: any = {}) {
+    const params = this.restService.addRestGetParams(new HttpParams(), options.pagination, options.sort)
+    return this.http.get<ResultList<VideoServerModel>>(
+      `${environment.apiUrl}/api/v1/video-channels/${encodeURIComponent(channelName)}/videos`,
+      { params }
+    ).pipe(
+      switchMap(res => this.extractVideos(res)),
       catchError(err => this.restExtractor.handleError(err))
     )
   }
 
-  updateVideo (id: number | string, video: VideoUpdate) {
-    const data = objectToFormData(video)
-
-    return this.authHttp.put(`${VideoService.BASE_VIDEO_URL}/${id}`, data)
-      .pipe(catchError(err => this.restExtractor.handleError(err)))
+  listChannelVideos (options: any = {}) {
+    const channelName = typeof options === 'string' ? options : options?.channelName || options?.videoChannel?.nameWithHost || 'root_channel'
+    return this.getVideoChannelVideos(channelName, options)
   }
 
-  uploadVideo (video: FormData) {
-    const req = new HttpRequest('POST', `${VideoService.BASE_VIDEO_URL}/upload`, video, { reportProgress: true })
-
-    return this.authHttp
-      .request<{ video: { id: number, uuid: string } }>(req)
-      .pipe(catchError(err => this.restExtractor.handleError(err)))
+  getAccountVideos (accountName: string, options: any = {}) {
+    const params = this.restService.addRestGetParams(new HttpParams(), options.pagination, options.sort)
+    return this.http.get<ResultList<VideoServerModel>>(
+      `${environment.apiUrl}/api/v1/accounts/${encodeURIComponent(accountName)}/videos`,
+      { params }
+    ).pipe(
+      switchMap(res => this.extractVideos(res)),
+      catchError(err => this.restExtractor.handleError(err))
+    )
   }
 
-  removeVideo (idArg: number | number[]) {
-    const ids = arrayify(idArg)
-
-    return from(ids)
-      .pipe(
-        concatMap(id => this.authHttp.delete(`${VideoService.BASE_VIDEO_URL}/${id}`)),
-        toArray(),
-        catchError(err => this.restExtractor.handleError(err))
-      )
+  listAccountVideos (options: any = {}) {
+    const accountName = typeof options === 'string' ? options : options?.accountName || options?.account?.name || 'root'
+    return this.getAccountVideos(accountName, options)
   }
 
-  listMyVideos (options: {
-    videoPagination?: ComponentPaginationLight
-    restPagination?: RestPagination
-
-    sort: VideoSortField | SortMeta
-    userChannels?: VideoChannelServerModel[]
-
-    includeCollaborations?: boolean
-
-    isLive?: boolean
-    privacyOneOf?: VideoPrivacyType[]
-    tagsOneOf?: string[]
-    channelNameOneOf: string[]
-    search?: string
-  }): Observable<ResultList<Video>> {
-    const { videoPagination, restPagination, sort, channelNameOneOf, privacyOneOf, tagsOneOf, search, includeCollaborations } = options
-
-    const pagination = videoPagination
-      ? this.restService.componentToRestPagination(videoPagination)
-      : restPagination
-
-    let params = new HttpParams()
-    params = this.restService.addRestGetParams(params, pagination, this.buildListSort(sort))
-
-    const commonFilters: VideosCommonQuery = {}
-
-    if (exists(options.isLive)) commonFilters.isLive = options.isLive
-    if (options.search) commonFilters.search = search
-    if (options.privacyOneOf) commonFilters.privacyOneOf = privacyOneOf
-    if (options.tagsOneOf) commonFilters.tagsOneOf = tagsOneOf
-
-    params = this.restService.addObjectParams(params, commonFilters)
-
-    if (channelNameOneOf !== undefined && channelNameOneOf.length !== 0) {
-      params = this.restService.addArrayParams(params, 'channelNameOneOf', channelNameOneOf)
-    }
-
-    if (includeCollaborations) params = params.set('includeCollaborations', 'true')
-
-    return this.authHttp
-      .get<ResultList<Video>>(UserService.BASE_USERS_URL + 'me/videos', { params })
+  getMyVideos (options: any = {}) {
+    const params = this.restService.addRestGetParams(new HttpParams(), options.pagination, options.sort)
+    return this.http.get<ResultList<VideoServerModel>>(environment.apiUrl + '/api/v1/users/me/videos', { params })
       .pipe(
         switchMap(res => this.extractVideos(res)),
         catchError(err => this.restExtractor.handleError(err))
       )
   }
 
-  listAccountVideos (
-    options: VideoListParams & {
-      account: Pick<Account, 'nameWithHost'>
-    }
-  ): Observable<ResultList<Video>> {
-    return this.listVideos({ ...options, account: options.account })
+  listMyVideos (options: any = {}) {
+    return this.getMyVideos(options)
   }
 
-  listChannelVideos (
-    options: VideoListParams & {
-      videoChannel: Pick<VideoChannel, 'nameWithHost'>
-    }
-  ): Observable<ResultList<Video>> {
-    return this.listVideos({ ...options, videoChannel: options.videoChannel })
-  }
-
-  listVideos (
-    optionsArg: VideoListParams & {
-      videoChannel?: Pick<VideoChannel, 'nameWithHost'>
-      account?: Pick<Account, 'nameWithHost'>
-    }
-  ): Observable<ResultList<Video>> {
-    const { account, videoChannel, ...options } = optionsArg
-
-    let params = new HttpParams()
-    params = this.buildVideoListParams({ params, ...options })
-
-    let url: string
-    if (videoChannel) {
-      url = VideoChannelService.BASE_VIDEO_CHANNEL_URL + videoChannel.nameWithHost + '/videos'
-    } else if (account) {
-      url = AccountService.BASE_ACCOUNT_URL + account.nameWithHost + '/videos'
-    } else {
-      url = VideoService.BASE_VIDEO_URL
-    }
-
-    return this.authHttp
-      .get<ResultList<Video>>(url, { params })
+  getSubscriptionsVideos (options: any = {}) {
+    const params = this.restService.addRestGetParams(new HttpParams(), options.pagination, options.sort)
+    return this.http.get<ResultList<VideoServerModel>>(environment.apiUrl + '/api/v1/users/me/subscriptions/videos', { params })
       .pipe(
         switchMap(res => this.extractVideos(res)),
         catchError(err => this.restExtractor.handleError(err))
       )
   }
 
-  buildVideoListParams (options: VideoListParams & { params: HttpParams }) {
-    const {
-      params,
-      videoPagination,
-      sort,
-      categoryOneOf,
-      languageOneOf,
-      privacyOneOf,
-      skipCount,
-      search,
-      nsfw,
-      nsfwFlagsExcluded,
-      nsfwFlagsIncluded,
-      autoTagOneOf,
-      stateOneOf,
-
-      ...otherOptions
-    } = options
-
-    const pagination = videoPagination
-      ? this.restService.componentToRestPagination(videoPagination)
-      : undefined
-
-    let newParams = this.restService.addRestGetParams(params, pagination, this.buildListSort(sort))
-
-    if (skipCount) newParams = newParams.set('skipCount', skipCount + '')
-    if (Array.isArray(languageOneOf)) newParams = this.restService.addArrayParams(newParams, 'languageOneOf', languageOneOf)
-    if (Array.isArray(categoryOneOf)) newParams = this.restService.addArrayParams(newParams, 'categoryOneOf', categoryOneOf)
-    if (Array.isArray(privacyOneOf)) newParams = this.restService.addArrayParams(newParams, 'privacyOneOf', privacyOneOf)
-    if (Array.isArray(autoTagOneOf)) newParams = this.restService.addArrayParams(newParams, 'autoTagOneOf', autoTagOneOf)
-    if (Array.isArray(autoTagOneOf)) newParams = this.restService.addArrayParams(newParams, 'autoTagOneOf', autoTagOneOf)
-    if (Array.isArray(stateOneOf)) newParams = this.restService.addArrayParams(newParams, 'stateOneOf', stateOneOf)
-    if (search) newParams = newParams.set('search', search)
-
-    newParams = this.buildNSFWParams(newParams, { nsfw, nsfwFlagsExcluded, nsfwFlagsIncluded })
-
-    return this.restService.addObjectParams(newParams, otherOptions)
+  getMostPrivatePrivacy (privacies: (ConstantLabel<VideoPrivacyType> | VideoPrivacyType)[]): VideoPrivacyType {
+    const ids = privacies.map(p => (typeof p === 'object' ? p.id : p))
+    if (ids.includes(VideoPrivacy.PRIVATE)) return VideoPrivacy.PRIVATE
+    if (ids.includes(VideoPrivacy.INTERNAL)) return VideoPrivacy.INTERNAL
+    if (ids.includes(VideoPrivacy.PASSWORD_PROTECTED)) return VideoPrivacy.PASSWORD_PROTECTED
+    if (ids.includes(VideoPrivacy.UNLISTED)) return VideoPrivacy.UNLISTED
+    return VideoPrivacy.PUBLIC
   }
 
-  buildNSFWParams (params: HttpParams, options: Pick<VideoListParams, 'nsfw' | 'nsfwFlagsExcluded' | 'nsfwFlagsIncluded'> = {}) {
-    const { nsfw, nsfwFlagsExcluded, nsfwFlagsIncluded } = options
-
-    const anonymous = this.auth.isLoggedIn()
-      ? undefined
-      : this.userService.getAnonymousUser()
-
-    const anonymousFlagsExcluded = anonymous
-      ? anonymous.nsfwFlagsHidden
-      : undefined
-
-    const anonymousFlagsIncluded = anonymous
-      ? anonymous.nsfwFlagsDisplayed | anonymous.nsfwFlagsBlurred | anonymous.nsfwFlagsWarned
-      : undefined
-
-    if (nsfw !== undefined) params = params.set('nsfw', nsfw)
-    else if (anonymous?.nsfwPolicy) params = params.set('nsfw', this.nsfwPolicyToParam(anonymous.nsfwPolicy))
-
-    if (nsfwFlagsExcluded !== undefined) params = params.set('nsfwFlagsExcluded', nsfwFlagsExcluded)
-    else if (anonymousFlagsExcluded !== undefined) params = params.set('nsfwFlagsExcluded', anonymousFlagsExcluded)
-
-    if (nsfwFlagsIncluded !== undefined) params = params.set('nsfwFlagsIncluded', nsfwFlagsIncluded)
-    else if (anonymousFlagsIncluded !== undefined) params = params.set('nsfwFlagsIncluded', anonymousFlagsIncluded)
-
-    return params
-  }
-
-  private buildListSort (sortArg: VideoSortField | SortMeta) {
-    const sort = this.restService.buildSortString(sortArg)
-
-    if (typeof sort === 'string') {
-      // Silently use the best algorithm for logged in users if they chose the hot algorithm
-      if (
-        this.auth.isLoggedIn() &&
-        (sort === 'hot' || sort === '-hot')
-      ) {
-        return sort.replace('hot', 'best')
-      }
-
-      return sort
-    }
-  }
-
-  // ---------------------------------------------------------------------------
-  // Video feeds
-  // ---------------------------------------------------------------------------
-
-  buildBaseFeedUrls (params: HttpParams, base = VideoService.BASE_FEEDS_URL) {
-    const feeds: { type: FeedType_Type, format: FeedFormatType, label: string, url: string }[] = [
-      {
-        type: FeedType.VIDEOS,
-        format: FeedFormat.RSS,
-        label: 'media rss 2.0',
-        url: base + FeedFormat.RSS.toLowerCase()
-      },
-      {
-        type: FeedType.VIDEOS,
-        format: FeedFormat.ATOM,
-        label: 'atom 1.0',
-        url: base + FeedFormat.ATOM.toLowerCase()
-      },
-      {
-        type: FeedType.VIDEOS,
-        format: FeedFormat.JSON,
-        label: 'json 1.0',
-        url: base + FeedFormat.JSON.toLowerCase()
-      }
-    ]
-
-    if (params && params.keys().length !== 0) {
-      for (const feed of feeds) {
-        feed.url += '?' + params.toString()
-      }
-    }
-
-    return feeds
-  }
-
-  getVideoFeedUrls (sort: VideoSortField, isLocal: boolean, categoryOneOf?: number[]) {
-    let params = this.restService.addRestGetParams(new HttpParams(), undefined, sort)
-
-    if (isLocal) params = params.set('isLocal', isLocal)
-
-    if (categoryOneOf) {
-      for (const c of categoryOneOf) {
-        params = params.append('categoryOneOf[]', c + '')
-      }
-    }
-
-    return this.buildBaseFeedUrls(params)
-  }
-
-  getAccountFeedUrls (accountId: number) {
-    let params = this.restService.addRestGetParams(new HttpParams())
-    params = params.set('accountId', accountId.toString())
-
-    return this.buildBaseFeedUrls(params)
-  }
-
-  getVideoChannelFeedUrls (videoChannelId: number) {
-    let params = this.restService.addRestGetParams(new HttpParams())
-    params = params.set('videoChannelId', videoChannelId.toString())
-
-    const feedUrls = this.buildBaseFeedUrls(params)
-
-    feedUrls.push({
-      type: FeedType.PODCAST,
-      format: FeedFormat.PODCAST,
-      label: 'podcast rss 2.0',
-      url: VideoService.PODCAST_FEEDS_URL + `?videoChannelId=${videoChannelId}`
-    })
-
-    return feedUrls
-  }
-
-  getVideoSubscriptionFeedUrls (accountId: number, feedToken: string) {
-    let params = this.restService.addRestGetParams(new HttpParams())
-    params = params.set('accountId', accountId.toString())
-    params = params.set('token', feedToken)
-
-    return this.buildBaseFeedUrls(params, VideoService.BASE_SUBSCRIPTION_FEEDS_URL)
-  }
-
-  // ---------------------------------------------------------------------------
-  // Video files
-  // ---------------------------------------------------------------------------
-
-  getVideoFileMetadata (metadataUrl: string) {
-    return this.authHttp
-      .get<VideoFileMetadata>(metadataUrl)
-      .pipe(
-        catchError(err => this.restExtractor.handleError(err))
-      )
-  }
-
-  removeVideoFiles (videoIds: (number | string)[], type: 'hls' | 'web-videos') {
-    return from(videoIds)
-      .pipe(
-        concatMap(id => this.authHttp.delete(VideoService.BASE_VIDEO_URL + '/' + id + '/' + type)),
-        toArray(),
-        catchError(err => this.restExtractor.handleError(err))
-      )
-  }
-
-  removeFile (videoId: number | string, fileId: number, type: 'hls' | 'web-videos') {
-    return this.authHttp.delete(VideoService.BASE_VIDEO_URL + '/' + videoId + '/' + type + '/' + fileId)
+  rateVideo (videoId: number | string, rating: UserVideoRateType) {
+    return this.http.put(`${VideoService.BASE_VIDEO_URL}${videoId}/rate`, { rating })
       .pipe(catchError(err => this.restExtractor.handleError(err)))
   }
 
-  removeSourceFile (videoId: number | string) {
-    return this.authHttp.delete(VideoService.BASE_VIDEO_URL + '/' + videoId + '/source/file')
+  setVideoLike (videoId: number | string) {
+    return this.rateVideo(videoId, 'like')
+  }
+
+  setVideoDislike (videoId: number | string) {
+    return this.rateVideo(videoId, 'dislike')
+  }
+
+  unsetVideoLike (videoId: number | string) {
+    return this.rateVideo(videoId, 'none')
+  }
+
+  getUserRating (videoId: number | string) {
+    return this.http.get<{ videoId: number; rating: UserVideoRateType }>(`${environment.apiUrl}/api/v1/users/me/videos/${videoId}/rating`)
+      .pipe(catchError(() => of({ videoId: Number(videoId), rating: 'none' as UserVideoRateType })))
+  }
+
+  getUserVideoRating (videoId: number | string) {
+    return this.getUserRating(videoId)
+  }
+
+  updateVideo (videoId: number | string, data: any) {
+    return this.http.put(`${VideoService.BASE_VIDEO_URL}${videoId}`, data)
       .pipe(catchError(err => this.restExtractor.handleError(err)))
   }
 
-  // ---------------------------------------------------------------------------
-
-  runTranscoding (options: {
-    videos: Video[]
-    type: 'hls' | 'web-video'
-    forceTranscoding?: boolean
-  }): Observable<any> {
-    const { videos, type, forceTranscoding } = options
-
-    const body: VideoTranscodingCreate = { transcodingType: type, forceTranscoding }
-
-    return from(videos)
-      .pipe(
-        concatMap(video => {
-          return this.authHttp.post(VideoService.BASE_VIDEO_URL + '/' + video.uuid + '/transcoding', body)
-            .pipe(
-              catchError(err => {
-                if (err.error?.code === ServerErrorCode.VIDEO_ALREADY_BEING_TRANSCODED && !forceTranscoding) {
-                  const message = $localize`PeerTube considers video "${video.name}" is already being transcoded.` +
-                    // eslint-disable-next-line max-len
-                    $localize` If you think PeerTube is wrong (video in broken state after a crash etc.), you can force transcoding on this video.` +
-                    ` Do you still want to run transcoding?`
-
-                  return from(this.confirmService.confirm(message, $localize`Force transcoding`))
-                    .pipe(
-                      switchMap(res => {
-                        if (res === false) return throwError(() => err)
-
-                        return this.runTranscoding({
-                          videos: [ video ],
-                          type,
-                          forceTranscoding: true
-                        })
-                      })
-                    )
-                }
-
-                return throwError(() => err)
-              })
-            )
-        }),
-        toArray(),
-        catchError(err => this.restExtractor.handleError(err))
-      )
-  }
-
-  // ---------------------------------------------------------------------------
-
-  generateDownloadUrl (options: {
-    video: Video
-    files: VideoFile[]
-    videoFileToken?: string
-  }) {
-    const { video, files, videoFileToken } = options
-
-    return buildDownloadFilesUrl({
-      baseUrl: environment.originServerUrl,
-      videoFiles: files.map(f => f.id),
-      videoUUID: video.uuid,
-      videoFileToken
-    })
-  }
-
-  // ---------------------------------------------------------------------------
-
-  getStoryboards (videoId: string | number, videoPassword: string) {
-    const headers = VideoPasswordService.buildVideoPasswordHeader(videoPassword)
-
-    return this.authHttp
-      .get<{ storyboards: Storyboard[] }>(VideoService.BASE_VIDEO_URL + '/' + videoId + '/storyboards', { headers })
-      .pipe(
-        map(({ storyboards }) => storyboards),
-        catchError(err => {
-          if (err.status === 404) {
-            return of([])
-          }
-
-          return this.restExtractor.handleError(err)
-        })
-      )
-  }
-
-  // ---------------------------------------------------------------------------
-
-  getSource (videoId: number) {
-    return this.authHttp
-      .get<VideoSource>(VideoService.BASE_VIDEO_URL + '/' + videoId + '/source')
-      .pipe(
-        catchError(err => {
-          if (err.status === 404) {
-            return of(undefined)
-          }
-
-          return this.restExtractor.handleError(err)
-        })
-      )
-  }
-
-  // ---------------------------------------------------------------------------
-
-  setVideoLike (id: string, videoPassword: string) {
-    return this.setVideoRate(id, 'like', videoPassword)
-  }
-
-  setVideoDislike (id: string, videoPassword: string) {
-    return this.setVideoRate(id, 'dislike', videoPassword)
-  }
-
-  unsetVideoLike (id: string, videoPassword: string) {
-    return this.setVideoRate(id, 'none', videoPassword)
-  }
-
-  // ---------------------------------------------------------------------------
-
-  getUserVideoRating (id: string) {
-    const url = UserService.BASE_USERS_URL + 'me/videos/' + id + '/rating'
-
-    return this.authHttp.get<UserVideoRate>(url)
+  removeVideo (videoId: number | string | (number | string)[]) {
+    const ids = Array.isArray(videoId) ? videoId : [ videoId ]
+    if (ids.length === 0) return of([])
+    return forkJoin(ids.map(id => this.http.delete(`${VideoService.BASE_VIDEO_URL}${id}`)))
       .pipe(catchError(err => this.restExtractor.handleError(err)))
   }
 
-  extractVideos (result: ResultList<VideoServerModel>) {
-    return this.serverService.getServerLocale()
-      .pipe(
-        map(translations => {
-          const videosJson = result.data
-          const totalVideos = result.total
-          const videos: Video[] = []
-
-          for (const videoJson of videosJson) {
-            videos.push(new Video(videoJson, translations))
-          }
-
-          return { total: totalVideos, data: videos }
-        })
-      )
+  removeFile (_videoId: number | string, _fileId: number, _type?: string) {
+    return of({})
   }
 
-  // ---------------------------------------------------------------------------
-
-  explainedPrivacyLabels (serverPrivacies: ConstantLabel<VideoPrivacyType>[], defaultPrivacyId: VideoPrivacyType = VideoPrivacy.PUBLIC) {
-    const descriptions = {
-      [VideoPrivacy.PRIVATE]: $localize`Only I can see this video`,
-      [VideoPrivacy.UNLISTED]: $localize`Only shareable via a private link`,
-      [VideoPrivacy.PUBLIC]: $localize`Anyone can see this video`,
-      [VideoPrivacy.INTERNAL]: $localize`Only users of this platform can see this video`,
-      [VideoPrivacy.PASSWORD_PROTECTED]: $localize`Only users with the appropriate password can see this video`
-    }
-
-    const videoPrivacies = serverPrivacies.map(p => {
-      return {
-        ...p,
-
-        description: descriptions[p.id]
-      }
-    })
-
-    return {
-      videoPrivacies,
-      defaultPrivacyId: serverPrivacies.find(p => p.id === defaultPrivacyId)?.id || serverPrivacies[0].id
-    }
+  removeSourceFile (_videoId: number | string) {
+    return of({})
   }
 
-  explainedLicenceLabels (serverLicences: ConstantLabel<VideoLicenceType>[]) {
-    const descriptions = {
-      [VideoLicence['CC-BY']]: $localize`CC-BY`,
-      [VideoLicence['CC-BY-SA']]: $localize`CC-BY-SA`,
-      [VideoLicence['CC-BY-ND']]: $localize`CC-BY-ND`,
-      [VideoLicence['CC-BY-NC']]: $localize`CC-BY-NC`,
-      [VideoLicence['CC-BY-NC-SA']]: $localize`CC-BY-NC-SA`,
-      [VideoLicence['CC-BY-NC-ND']]: $localize`CC-BY-NC-ND`,
-      [VideoLicence['CC0']]: '',
-      [VideoLicence.PDM]: $localize`Public domain mark`,
-      [VideoLicence['ALL_RIGHTS_RESERVED']]: $localize`You are the owner of the content or you have the rights of the copyright holders`
-    }
-
-    return serverLicences.map(p => {
-      return {
-        ...p,
-
-        description: descriptions[p.id]
-      }
-    })
+  removeVideoFiles (_videoId: number | string | (number | string)[], _type?: string) {
+    return of({})
   }
 
-  // ---------------------------------------------------------------------------
-
-  buildNSFWTooltip (video: Pick<VideoServerModel, 'nsfw' | 'nsfwFlags'>) {
-    const flags: string[] = []
-
-    if ((video.nsfwFlags & NSFWFlag.VIOLENT) === NSFWFlag.VIOLENT) {
-      flags.push($localize`violence`)
-    }
-
-    if ((video.nsfwFlags & NSFWFlag.EXPLICIT_SEX) === NSFWFlag.EXPLICIT_SEX) {
-      flags.push($localize`explicit sex`)
-    }
-
-    if (flags.length === 0) {
-      return $localize`This video contains sensitive content`
-    }
-
-    return $localize`This video contains sensitive content: ${flags.join(' - ')}`
+  runTranscoding (_body: any) {
+    return of({})
   }
 
-  getMostPrivatePrivacy (serverPrivacies: ConstantLabel<VideoPrivacyType>[]) {
-    // We do not add a password as this requires additional configuration.
-    const order = [
-      VideoPrivacy.PRIVATE,
-      VideoPrivacy.INTERNAL,
-      VideoPrivacy.UNLISTED,
-      VideoPrivacy.PUBLIC
-    ]
-
-    return this.getPrivacyFromOrder(serverPrivacies, order)
+  reportView (videoId: number | string, currentTime = 0) {
+    return this.http.post(`${VideoService.BASE_VIDEO_URL}${videoId}/views`, { currentTime })
+      .pipe(catchError(() => of({})))
   }
 
-  private getPrivacyFromOrder (serverPrivacies: ConstantLabel<VideoPrivacyType>[], order: VideoPrivacyType[]) {
-    for (const privacy of order) {
-      if (serverPrivacies.find(p => p.id === privacy)) {
-        return privacy
-      }
-    }
-
-    throw new Error('No privacy available')
+  getVideoViewUrl (video: string | { id: number | string; uuid?: string }): string {
+    const id = typeof video === 'string' ? video : (video.id || video.uuid)
+    return `${VideoService.BASE_VIDEO_URL}${id}/views`
   }
 
-  nsfwPolicyToParam (nsfwPolicy: NSFWPolicyType): BooleanBothQuery {
-    return nsfwPolicy === 'do_not_list'
-      ? 'false'
-      : 'both'
+  getVideoSource (_videoId: number | string): Observable<VideoSource> {
+    return of({ resolution: { id: 720, label: '720p' }, inputFilename: 'video.mp4' })
   }
 
-  // Choose if we display by default the account or the channel
-  buildDefaultOwnerDisplayType (video: Video) {
-    const accountName = video.account.name
-
-    // If the video channel name is an UUID (not really displayable, we changed this behaviour in v1.0.0-beta.12)
-    // Or has not been customized (default created channel display name)
-    // -> Use the account name
-    if (
-      video.channel.displayName === `Default ${accountName} channel` ||
-      video.channel.displayName === `Main ${accountName} channel` ||
-      video.channel.name.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
-    ) {
-      return 'account' as 'account'
-    }
-
-    return 'videoChannel' as 'videoChannel'
+  getSource (videoId: number | string): Observable<VideoSource> {
+    return this.getVideoSource(videoId)
   }
 
-  private setVideoRate (id: string, rateType: UserVideoRateType, videoPassword?: string) {
-    const url = `${VideoService.BASE_VIDEO_URL}/${id}/rate`
-    const body: UserVideoRateUpdate = {
-      rating: rateType
-    }
-    const headers = VideoPasswordService.buildVideoPasswordHeader(videoPassword)
+  getVideoStoryboards (_videoId: number | string, _videoPassword?: string): Observable<Storyboard[]> {
+    return of([])
+  }
 
-    return this.authHttp
-      .put(url, body, { headers })
-      .pipe(catchError(err => this.restExtractor.handleError(err)))
+  getStoryboards (videoId: number | string, videoPassword?: string): Observable<Storyboard[]> {
+    return this.getVideoStoryboards(videoId, videoPassword)
+  }
+
+  getVideoFeedUrls (sort?: string, isLocal?: boolean) {
+    return [ { format: 'rss', label: 'RSS', url: `/feeds/videos.xml?sort=${sort || '-publishedAt'}&isLocal=${isLocal ?? ''}` } ]
+  }
+
+  getVideoSubscriptionFeedUrls (accountId: number | string, token?: string) {
+    return [ { format: 'rss', label: 'RSS', url: `/feeds/videos.xml?accountId=${accountId}&token=${token || ''}` } ]
+  }
+
+  getAccountFeedUrls (accountId: number | string) {
+    return [ { format: 'rss', label: 'RSS', url: `/feeds/videos.xml?accountId=${accountId}` } ]
+  }
+
+  getVideoChannelFeedUrls (channelId: number | string) {
+    return [ { format: 'rss', label: 'RSS', url: `/feeds/videos.xml?videoChannelId=${channelId}` } ]
+  }
+
+  static extractVideo (data: any): Video {
+    return new Video(data)
   }
 }

@@ -1,85 +1,58 @@
-import { Component, ElementRef, OnInit, input, output, viewChild, ChangeDetectionStrategy } from '@angular/core'
+import { CommonModule } from '@angular/common'
+import { booleanAttribute, ChangeDetectionStrategy, Component, input, OnInit, output } from '@angular/core'
 import { FormsModule } from '@angular/forms'
-import { GlobalIconComponent } from '../../shared-icons/global-icon.component'
+import { GlobalIconComponent } from '@app/shared/shared-icons/global-icon.component'
 
 @Component({
   selector: 'my-simple-search-input',
-  templateUrl: './simple-search-input.component.html',
-  styleUrls: [ './simple-search-input.component.scss' ],
+  template: `
+    <div class="d-flex align-items-center position-relative">
+      @if (showInput) {
+        <input
+          type="search"
+          class="form-control form-control-sm"
+          [name]="name()"
+          [placeholder]="placeholder()"
+          [(ngModel)]="searchValue"
+          (ngModelChange)="onSearch($event)"
+        />
+      } @else {
+        <button type="button" class="btn btn-sm" [title]="iconTitle()" (click)="toggleInput()">
+          <my-global-icon iconName="search"></my-global-icon>
+        </button>
+      }
+    </div>
+  `,
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [ FormsModule, GlobalIconComponent ]
+  imports: [ CommonModule, FormsModule, GlobalIconComponent ]
 })
 export class SimpleSearchInputComponent implements OnInit {
-  readonly input = viewChild<ElementRef>('ref')
-
-  readonly initialValue = input('')
-  readonly name = input('search')
-  readonly placeholder = input($localize`Search`)
-  readonly iconTitle = input($localize`Search`)
-  readonly alwaysShow = input(true)
+  readonly initialValue = input<string>('')
+  readonly alwaysShow = input(true, { transform: booleanAttribute })
+  readonly name = input<string>('search')
+  readonly iconTitle = input<string>($localize`Search`)
+  readonly placeholder = input<string>($localize`Search`)
 
   readonly searchChanged = output<string>()
   readonly inputDisplayChanged = output<boolean>()
 
-  lastSearch = ''
-  value = ''
-  inputShown: boolean
+  searchValue = ''
+  displayed = false
+
+  get showInput () {
+    return this.alwaysShow() || this.displayed
+  }
 
   ngOnInit () {
-    this.value = this.initialValue()
-
-    if (this.isInputShown()) this.showInput(false)
+    this.searchValue = this.initialValue() || ''
   }
 
-  isInputShown () {
-    if (this.alwaysShow()) return true
-
-    return this.inputShown
+  toggleInput () {
+    this.displayed = !this.displayed
+    this.inputDisplayChanged.emit(this.displayed)
   }
 
-  onIconClick () {
-    if (!this.isInputShown()) {
-      this.showInput()
-      return
-    }
-
-    this.sendSearch()
-  }
-
-  showInput (focus = true) {
-    this.inputShown = true
-    this.inputDisplayChanged.emit(this.inputShown)
-
-    if (focus) {
-      setTimeout(() => this.input().nativeElement.focus())
-    }
-  }
-
-  hideInput () {
-    this.inputShown = false
-
-    if (this.isInputShown() === false) {
-      this.inputDisplayChanged.emit(this.inputShown)
-    }
-  }
-
-  focusLost () {
-    if (this.value) return
-
-    this.hideInput()
-  }
-
-  sendSearch () {
-    if (this.lastSearch === this.value) return
-
-    this.lastSearch = this.value
-    this.searchChanged.emit(this.value)
-  }
-
-  onResetFilter () {
-    this.value = ''
-    this.input().nativeElement.focus()
-
-    this.sendSearch()
+  onSearch (value: string) {
+    this.searchChanged.emit(value)
   }
 }

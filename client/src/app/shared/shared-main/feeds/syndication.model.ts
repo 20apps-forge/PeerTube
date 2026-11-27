@@ -1,7 +1,5 @@
-import { FeedFormatType } from '@peertube/peertube-models'
-
 export interface Syndication {
-  format: FeedFormatType
+  format: 'rss' | 'atom' | 'json'
   label: string
   url: string
 }

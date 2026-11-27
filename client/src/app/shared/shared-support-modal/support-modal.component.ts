@@ -1,31 +1,37 @@
-import { Component, OnChanges, inject, input, viewChild, ChangeDetectionStrategy } from '@angular/core'
-import { MarkdownService } from '@app/core'
-import { NgbModal } from '@ng-bootstrap/ng-bootstrap'
-import { GlobalIconComponent } from '../shared-icons/global-icon.component'
+import { CommonModule } from '@angular/common'
+import { ChangeDetectionStrategy, Component, inject, input, viewChild } from '@angular/core'
+import { GlobalIconComponent } from '@app/shared/shared-icons/global-icon.component'
+import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap'
 
 @Component({
   selector: 'my-support-modal',
-  templateUrl: './support-modal.component.html',
+  template: `
+    <ng-template #modal let-close="close">
+      <div class="modal-header">
+        <h4 class="modal-title" i18n>Support {{ name() }}</h4>
+        <button type="button" class="border-0 p-0" (click)="close()">
+          <my-global-icon iconName="cross"></my-global-icon>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-0" style="white-space: pre-wrap;">{{ content() }}</p>
+      </div>
+    </ng-template>
+  `,
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [ GlobalIconComponent ]
+  imports: [ CommonModule, GlobalIconComponent ]
 })
-export class SupportModalComponent implements OnChanges {
-  private markdownService = inject(MarkdownService)
+export class SupportModalComponent {
   private modalService = inject(NgbModal)
 
-  readonly name = input.required<string>()
-  readonly content = input.required<string>()
+  readonly name = input<string>('')
+  readonly content = input<string>('')
+  readonly modal = viewChild<any>('modal')
 
-  readonly modal = viewChild<NgbModal>('modal')
-
-  htmlSupport = ''
-
-  ngOnChanges () {
-    this.markdownService.enhancedMarkdownToHTML({ markdown: this.content(), withEmoji: true, withHtml: true })
-      .then(r => this.htmlSupport = r)
-  }
+  private modalRef?: NgbModalRef
 
   show () {
-    return this.modalService.open(this.modal(), { centered: true })
+    this.modalRef = this.modalService.open(this.modal(), { centered: true })
+    return this.modalRef
   }
 }

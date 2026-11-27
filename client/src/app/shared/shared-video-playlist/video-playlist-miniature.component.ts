@@ -1,111 +1,48 @@
-import { NgClass } from '@angular/common'
-import { Component, OnInit, booleanAttribute, inject, input, ChangeDetectionStrategy } from '@angular/core'
-import { MarkdownService } from '@app/core'
-import { LinkType } from '@pt-types'
-import { LinkComponent } from '../shared-main/common/link.component'
-import { FromNowPipe } from '../shared-main/date/from-now.pipe'
+import { CommonModule } from '@angular/common'
+import { booleanAttribute, ChangeDetectionStrategy, Component, input } from '@angular/core'
+import { RouterLink } from '@angular/router'
 import { VideoPlaylist } from './video-playlist.model'
 
 @Component({
   selector: 'my-video-playlist-miniature',
-  styleUrls: [ './video-playlist-miniature.component.scss' ],
-  templateUrl: './video-playlist-miniature.component.html',
+  template: `
+    @if (playlist()) {
+      <div class="video-miniature" [class.display-as-row]="displayAsRow()">
+        <a class="video-thumbnail" [routerLink]="targetRoute">
+          <img [src]="playlist().thumbnailPath || '/assets/images/default-thumbnail.svg'" [alt]="playlist().displayName" />
+          <span class="video-thumbnail-duration-overlay">{{ playlist().videosLength }} videos</span>
+        </a>
+        @if (!thumbnailOnly()) {
+          <div class="video-miniature-details mt-2">
+            <a class="video-miniature-name" [routerLink]="targetRoute">{{ playlist().displayName }}</a>
+            @if (displayChannel() && playlist().videoChannel) {
+              <div class="text-muted small">{{ playlist().videoChannel.displayName }}</div>
+            }
+            @if (displayDescription() && playlist().description) {
+              <div class="text-muted small">{{ playlist().description }}</div>
+            }
+          </div>
+        }
+      </div>
+    }
+  `,
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [ NgClass, LinkComponent, FromNowPipe ]
+  imports: [ CommonModule, RouterLink ]
 })
-export class VideoPlaylistMiniatureComponent implements OnInit {
-  private markdownService = inject(MarkdownService)
-
-  readonly playlist = input<VideoPlaylist>(undefined)
-
-  readonly toManage = input.required({ transform: booleanAttribute })
-
+export class VideoPlaylistMiniatureComponent {
+  readonly playlist = input<VideoPlaylist>()
   readonly thumbnailOnly = input(false, { transform: booleanAttribute })
-
+  readonly toManage = input(false, { transform: booleanAttribute })
+  readonly displayAsRow = input(false, { transform: booleanAttribute })
   readonly displayChannel = input(false, { transform: booleanAttribute })
   readonly displayDescription = input(false, { transform: booleanAttribute })
   readonly displayPrivacy = input(false, { transform: booleanAttribute })
-  readonly displayAsRow = input(false, { transform: booleanAttribute })
 
-  readonly linkType = input<LinkType>('internal')
-
-  // Level of the playlist title in the page heading hierarchy (renders role="heading" + aria-level instead of a real h1-h6 tag,
-  // since the miniature can be reused at different nesting depths depending on the page)
-  readonly headingLevel = input<number>(undefined)
-
-  ownerRouterLink: any
-  ownerHref: string
-  ownerTarget: string
-
-  playlistRouterLink: any
-  playlistHref: string
-  playlistTarget: string
-
-  playlistDescription: string
-
-  async ngOnInit () {
-    this.buildPlaylistUrl()
-    this.buildOwnerUrl()
-
-    if (this.displayDescription()) {
-      this.playlistDescription = await this.markdownService.textMarkdownToHTML({ markdown: this.playlist().description })
-    }
-  }
-
-  buildPlaylistUrl () {
-    if (this.toManage()) {
-      this.playlistRouterLink = [ '/my-library/video-playlists', this.playlist().shortUUID ]
-      return
-    }
-
-    const playlist = this.playlist()
-    if (playlist.videosLength === 0) {
-      this.playlistRouterLink = null
-      return
-    }
-
-    const linkType = this.linkType()
-    if (linkType === 'internal' || !playlist.url) {
-      this.playlistRouterLink = VideoPlaylist.buildWatchUrl(playlist)
-      return
-    }
-
-    if (linkType === 'external') {
-      this.playlistRouterLink = null
-      this.playlistHref = playlist.url
-      this.playlistTarget = '_blank'
-      return
-    }
-
-    // Lazy load
-    this.playlistRouterLink = [ '/search/lazy-load-playlist', { url: playlist.url } ]
-  }
-
-  buildOwnerUrl () {
-    const playlist = this.playlist()
-    const linkType = this.linkType()
-
-    if (!playlist.videoChannel) return
-
-    if (linkType === 'internal' || !playlist.videoChannel.url) {
-      this.ownerRouterLink = `/c/${playlist.videoChannelBy}`
-      return
-    }
-
-    if (linkType === 'external') {
-      this.ownerRouterLink = null
-      this.ownerHref = playlist.videoChannel.url
-      this.ownerTarget = '_blank'
-      return
-    }
-
-    // Lazy load
-    this.ownerRouterLink = [ '/search/lazy-load-channel', { url: playlist.videoChannel.url } ]
-    return
-  }
-
-  getPlaylistThumbnailUrl () {
-    // Keep it sync with image size requested by the SASS file
-    return this.playlist().getThumbnailUrl(280)
+  get targetRoute () {
+    const p = this.playlist()
+    if (!p) return [ '/' ]
+    return this.toManage()
+      ? [ '/my-library/video-playlists', p.shortUUID || p.uuid ]
+      : [ '/w/p', p.shortUUID || p.uuid ]
   }
 }

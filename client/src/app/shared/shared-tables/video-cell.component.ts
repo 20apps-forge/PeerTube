@@ -1,54 +1,46 @@
 import { CommonModule } from '@angular/common'
-import { booleanAttribute, Component, inject, input, OnInit, ChangeDetectionStrategy } from '@angular/core'
+import { booleanAttribute, ChangeDetectionStrategy, Component, input } from '@angular/core'
 import { RouterLink } from '@angular/router'
-import { AuthService, ScreenService } from '@app/core'
-import { CollaboratorStateComponent } from '../shared-main/channel/collaborator-state.component'
-import { VideoChannel } from '../shared-main/channel/video-channel.model'
-import { Video } from '../shared-main/video/video.model'
-import { AccountBlockBadgeInput, AccountBlockBadgesComponent } from '../shared-moderation/account-block-badges.component'
-import { VideoThumbnailComponent } from '../shared-thumbnail/video-thumbnail.component'
+import { Video } from '@app/shared/shared-main/video/video.model'
+import { TimeDurationFormatterPipe } from '@app/shared/shared-main/date/time-duration-formatter.pipe'
 
 @Component({
   selector: 'my-video-cell',
-  styleUrls: [ 'video-cell.component.scss' ],
-  templateUrl: 'video-cell.component.html',
-  standalone: true,
+  template: `
+    @if (video()) {
+      <div class="d-flex align-items-center gap-2">
+        @if (thumbnail()) {
+          <a [routerLink]="['/w', video().shortUUID || video().uuid]" class="position-relative d-inline-block flex-shrink-0">
+            <img
+              [src]="video().thumbnailPath || '/assets/images/default-thumbnail.svg'"
+              alt=""
+              [style.width.px]="size() === 'small' ? 80 : 110"
+              style="aspect-ratio: 16/9; object-fit: cover; border-radius: 4px;"
+            />
+          </a>
+        }
+        @if (title()) {
+          <div class="min-width-0">
+            <a [routerLink]="['/w', video().shortUUID || video().uuid]" class="fw-medium d-block text-truncate">
+              {{ video().name }}
+            </a>
+            @if (displayEditorInfo() && video().channel) {
+              <div class="text-muted small">{{ video().channel.displayName }}</div>
+            }
+          </div>
+        }
+      </div>
+    }
+  `,
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [
-    CommonModule,
-    RouterLink,
-    VideoThumbnailComponent,
-    CollaboratorStateComponent,
-    AccountBlockBadgesComponent
-  ]
+  imports: [ CommonModule, RouterLink, TimeDurationFormatterPipe ]
 })
-export class VideoCellComponent implements OnInit {
-  private readonly screenService = inject(ScreenService)
-  private readonly authService = inject(AuthService)
-
-  readonly video = input.required<Video>()
+export class VideoCellComponent {
+  readonly video = input<Video>()
   readonly size = input<'small' | 'normal'>('normal')
   readonly thumbnail = input(true, { transform: booleanAttribute })
   readonly title = input(true, { transform: booleanAttribute })
   readonly displayEditorInfo = input(false, { transform: booleanAttribute })
-  readonly accountBlockBadges = input<AccountBlockBadgeInput>()
+  readonly accountBlockBadges = input<any>()
   readonly accountBlockBadgesPlatformOnly = input(false, { transform: booleanAttribute })
-
-  ellipsis: boolean
-
-  get user () {
-    return this.authService.getUser()
-  }
-
-  ngOnInit () {
-    this.ellipsis = !this.screenService.isInMobileView()
-  }
-
-  getVideoUrl () {
-    return Video.buildWatchUrl(this.video())
-  }
-
-  getChannelUrl () {
-    return VideoChannel.buildPublicUrl(this.video().channel)
-  }
 }

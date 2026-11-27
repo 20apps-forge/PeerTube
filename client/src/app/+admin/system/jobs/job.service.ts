@@ -30,11 +30,11 @@ export class JobService {
 
     return this.authHttp.get<ResultList<Job>>(JobService.BASE_JOB_URL + `/${jobState || ''}`, { params })
       .pipe(
-        map(res => this.restExtractor.convertResultListDateToHuman(res, [ 'createdAt', 'processedOn', 'finishedOn' ], 'precise')),
+        map(res => this.restExtractor.convertResultListDateToHuman(res, [ 'createdAt', 'processedOn', 'finishedOn' ], 'precise') as ResultList<Job>),
         map(res => this.restExtractor.applyToResultListData(res, this.prettyPrintData.bind(this))),
         map(res => this.restExtractor.applyToResultListData(res, this.buildUniqId.bind(this))),
         catchError(err => this.restExtractor.handleError(err))
-      )
+      ) as Observable<ResultList<Job>>
   }
 
   cancelJob (options: { jobId: string | number, jobType: JobType }) {

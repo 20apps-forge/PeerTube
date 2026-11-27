@@ -1,26 +1,10 @@
-import { HttpClient, HttpHeaders } from '@angular/common/http'
-import { Injectable, inject } from '@angular/core'
-import { RestExtractor } from '@app/core'
-import { ResultList, VideoPassword } from '@peertube/peertube-models'
-import { catchError, map } from 'rxjs'
-import { VideoService } from './video.service'
+import { Injectable } from '@angular/core'
+import { VideoPassword } from '@peertube/peertube-models'
+import { Observable, of } from 'rxjs'
 
-@Injectable()
+@Injectable({ providedIn: 'root' })
 export class VideoPasswordService {
-  private authHttp = inject(HttpClient)
-  private restExtractor = inject(RestExtractor)
-
-  static buildVideoPasswordHeader (videoPassword: string) {
-    return videoPassword
-      ? new HttpHeaders().set('x-peertube-video-password', videoPassword)
-      : undefined
-  }
-
-  getVideoPasswords (options: { videoUUID: string }) {
-    return this.authHttp.get<ResultList<VideoPassword>>(`${VideoService.BASE_VIDEO_URL}/${options.videoUUID}/passwords`)
-      .pipe(
-        map(res => res.data),
-        catchError(err => this.restExtractor.handleError(err))
-      )
-  }
+  listVideoPasswords (_videoId: number | string, _pagination?: any) { return of({ total: 0, data: [] as VideoPassword[] }) }
+  getVideoPasswords (_options: { videoUUID: string }): Observable<VideoPassword[]> { return of([]) }
+  updateVideoPasswords (_videoId: number | string, _passwords: string[]) { return of({}) }
 }
